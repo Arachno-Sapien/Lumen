@@ -1,0 +1,16 @@
+# Lumen configuration. Uncomment and edit any setting to override its default.
+
+# profile = "laptop-4gb"        # "laptop-4gb" | "cpu"
+# language = "en"               # "en" uses Moonshine; other codes use Whisper base
+# wake_word = true              # false = push-to-talk only
+# end_silence_ms = 300          # silence duration before an utterance ends
+# direction_style = "clock"     # "clock" | "words"
+# bind = "localhost"            # "localhost" | "lan" | "tailscale"
+
+# Optional OpenAI-compatible API brain (docs/08 D17). Leave provider = "ollama" to stay offline.
+# provider = "ollama"           # "ollama" | "openai"
+# api_base = ""                 # e.g. "https://openrouter.ai/api/v1" (https required unless localhost)
+# api_model = ""                # provider model id
+# api_key_env = "LUMEN_API_KEY" # env var holding the key; never put the key itself in this file
+# cloud_images = false          # send camera frames to the API provider
+# cloud_memory = false          # send stored facts to the API provider

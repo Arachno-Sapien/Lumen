@@ -1,0 +1,42 @@
+[project]
+name = "lumen"
+version = "0.0.1"
+description = "Private offline voice + vision assistant"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper",
+    "onnxruntime",
+    "kokoro-onnx",
+    "openwakeword",
+    "openvino",
+    "opencv-python-headless",
+    "numpy",
+    "httpx",
+    "psutil",
+    "nvidia-ml-py",
+    "piper-tts>=1.8.0",
+    "useful-moonshine-onnx>=20251121",
+    "sounddevice>=0.5.6",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+# Only for scripts/ (model export + training). Never imported at runtime (AGENTS.md rule 4).
+export = ["torch", "torchvision", "rfdetr", "transformers", "onnx"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+markers = ["slow: needs real models"]
+addopts = "-m 'not slow'"
