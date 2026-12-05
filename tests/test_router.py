@@ -7,6 +7,12 @@ import pytest
 
 from lumen.router import Route, route, rule_route
 
+HELDOUT = Path(__file__).parent / "data" / "router_heldout.tsv"
+
+
+def _rows(path: Path):
+    return list(csv.reader(path.open(encoding="utf-8"), delimiter="\t"))
+
 
 @pytest.mark.parametrize(
     "text,expected",
@@ -19,6 +25,7 @@ from lumen.router import Route, route, rule_route
         ("Don't forget that Ali owes me 2000 rupees.", Route("remember", "Ali owes me 2000 rupees")),
         ("Stop.", Route("stop", "")),
         ("What time is it?", Route("time", "")),
+        ("Do you know what time it is right now?", Route("time", "")),
         ("What colour is this shirt?", Route("look", "What colour is this shirt?")),
         ("Tell me a short joke about cats.", None),
     ],
@@ -38,15 +45,35 @@ def test_llm_route_falls_back_to_chat_on_error():
     assert asyncio.run(go()) == Route("chat", "How many days are in a leap year?")
 
 
+def test_rules_never_wrong_on_heldout():
+    """Rules may pass on a sentence (None), but when they decide, they must be right."""
+    wrong = [
+        (t, a, rule_route(t).action)
+        for t, a, _ in _rows(HELDOUT)
+        if rule_route(t) is not None and rule_route(t).action != a
+    ]
+    assert wrong == []
+
+
 @pytest.mark.slow
-def test_router_accuracy_on_labelled_set():
-    rows = list(csv.reader((Path(__file__).parent / "data" / "router_cases.tsv").open(encoding="utf-8"), delimiter="\t"))
+@pytest.mark.parametrize("name", ["router_cases.tsv", "router_heldout.tsv"])
+def test_router_accuracy(name):
+    rows = _rows(Path(__file__).parent / "data" / name)
+    answered = []
+
+    async def count(resp):
+        answered.append(resp.status_code == 200)
 
     async def go():
-        async with httpx.AsyncClient(base_url="http://127.0.0.1:11434", timeout=60) as c:
+        async with httpx.AsyncClient(
+            base_url="http://127.0.0.1:11434", timeout=60, event_hooks={"response": [count]}
+        ) as c:
             return [await route(t, c, "qwen3-vl:2b-instruct-q4_K_M") for t, _, _ in rows]
 
     got = asyncio.run(go())
+    # llm_route falls back to chat when Ollama is down; that must not pass as a score.
+    llm_calls = sum(rule_route(t) is None for t, _, _ in rows)
+    assert answered.count(True) == llm_calls, "Ollama did not answer every fallback call"
     acc = sum(g.action == a for g, (_, a, _) in zip(got, rows)) / len(rows)
-    print(f"router accuracy {acc:.2%} on {len(rows)} cases")
-    assert len(rows) >= 100 and acc >= 0.90
+    print(f"{name}: {acc:.2%} on {len(rows)}")
+    assert acc >= 0.90

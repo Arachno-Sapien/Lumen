@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from lumen.audio import Endpointer, Stt, Vad, vad_model_path
+from lumen.config import PROFILES
 
 MODELS = Path(__file__).resolve().parent.parent / "data" / "models"
 
@@ -100,3 +101,26 @@ def test_barge_in_needs_loud_sustained_speech_while_speaking():
     assert hits[-1] and not any(hits[:-1])
     ears.last_prob = 0.99
     assert not ears.barge_in(speaking=False)
+
+
+def test_ears_calls_on_start_once_per_utterance():
+    probs = [0.1] * 5 + [0.9] * 10 + [0.1] * 12
+    starts = []
+    ears = Ears(scripted(probs), Endpointer(), on_start=lambda: starts.append(1))
+
+    async def go():
+        return [u async for u in ears.utterances(frames(len(probs)))]
+
+    asyncio.run(go())
+    assert starts == [1]
+
+
+@pytest.mark.slow
+def test_make_stt_uses_whisper_for_other_languages(speech_16k):
+    from lumen.audio import WhisperStt, make_stt
+
+    stt = make_stt("ur", MODELS, PROFILES["laptop-4gb"])
+    assert isinstance(stt, WhisperStt)
+    assert isinstance(make_stt("en", MODELS, PROFILES["laptop-4gb"]), Stt)
+    en = WhisperStt(MODELS / "whisper-base", "en")
+    assert "keys" in en.transcribe(speech_16k("Where did I leave my keys?")).lower()

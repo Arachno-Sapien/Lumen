@@ -1,0 +1,109 @@
+Stop.	stop	
+Stop talking.	stop	
+Be quiet please.	stop	
+Cancel that.	stop	
+Shut up.	stop	
+Hush.	stop	
+Enough, stop now.	stop	
+Never mind, stop.	stop	
+Quit speaking.	stop	
+Please stop.	stop	
+Pause listening.	pause	
+Stop listening for a moment.	pause	
+Go to sleep.	pause	
+Mute yourself.	pause	
+Hold on, pause listening.	pause	
+Take a break from listening.	pause	
+Sleep now.	pause	
+Pause for a bit.	pause	
+Stand by.	pause	
+Stop listening.	pause	
+Resume listening.	resume	
+Wake up.	resume	
+Start listening again.	resume	
+Come back online.	resume	
+You can listen now.	resume	
+Listen again please.	resume	
+Unpause.	resume	
+Resume.	resume	
+Wake up Lumen.	resume	
+Start listening.	resume	
+What time is it?	time	
+Tell me the time.	time	
+Do you know what time it is right now?	time	
+Current time please.	time	
+What's the time?	time	
+Got the time?	time	
+Check the clock for me.	time	
+How late is it?	time	
+Can you tell me the time?	time	
+Time check.	time	
+What is today's date?	date	
+What day is it today?	date	
+Tell me the date.	date	
+What's the date today?	date	
+Which day of the week is it?	date	
+What month and day is it?	date	
+Give me today's date.	date	
+What day of the month is it?	date	
+Is today Tuesday?	date	
+Current date please.	date	
+What am I holding right now?	look	What am I holding right now?
+Is there a cup on the table in front of me?	look	Is there a cup on the table in front of me?
+What's in front of me?	look	What's in front of me?
+What colour is this shirt?	look	What colour is this shirt?
+Describe the scene around me.	look	Describe the scene around me.
+Does this milk look spoiled?	look	Does this milk look spoiled?
+Are the lights on in this room?	look	Are the lights on in this room?
+Can you see anyone by the door?	look	Can you see anyone by the door?
+Which one of these two shirts is blue?	look	Which one of these two shirts is blue?
+Is the stove burner turned on?	look	Is the stove burner turned on?
+What does my desk look like right now?	look	What does my desk look like right now?
+Look at this and tell me what it is.	look	Look at this and tell me what it is.
+Read the label on this bottle for me.	read_text	
+What does this letter say?	read_text	
+Can you read this sign aloud?	read_text	
+Read the expiry date on the box.	read_text	
+What is written on this paper?	read_text	
+Transcribe this receipt for me.	read_text	
+Tell me what this pill bottle says.	read_text	
+Read this page.	read_text	
+What does the screen say right now?	read_text	
+Could you read the ingredients list here?	read_text	
+What's printed on this card?	read_text	
+Read the text in front of the camera.	read_text	
+Where did I leave my keys?	find_object	keys
+Can you find my glasses?	find_object	glasses
+Spot my water bottle.	find_object	water bottle
+Help me locate my wallet.	find_object	wallet
+Do you see a mug anywhere?	find_object	mug
+Look for my phone.	find_object	phone
+Where is the remote?	find_object	remote
+Is my backpack around here?	find_object	backpack
+Find the scissors for me.	find_object	scissors
+Can you tell me where my insulin pen is?	find_object	insulin pen
+Have you spotted my umbrella?	find_object	umbrella
+Where did I put my headphones?	find_object	headphones
+Remember that my locker code is 4512.	remember	my locker code is 4512
+Don't forget that Ali owes me 2000 rupees.	remember	Ali owes me 2000 rupees
+Note that the spare key is under the blue pot.	remember	the spare key is under the blue pot
+Remember my doctor appointment is on Friday at ten.	remember	my doctor appointment is on Friday at ten
+Keep in mind that I parked on level three.	remember	I parked on level three
+Save this: my wifi password is sunny-river.	remember	my wifi password is sunny-river
+Remember that Sara is allergic to peanuts.	remember	Sara is allergic to peanuts
+Please note that the meter reading is 4821.	remember	the meter reading is 4821
+Don't forget my mom's birthday is May fourth.	remember	my mom's birthday is May fourth
+Make a note that I took my morning dose at eight.	remember	I took my morning dose at eight
+Remember I left the charger in the red bag.	remember	I left the charger in the red bag
+Tell me a short joke about cats.	chat	Tell me a short joke about cats.
+How many days are in a leap year?	chat	How many days are in a leap year?
+What is the capital of Japan?	chat	What is the capital of Japan?
+Explain photosynthesis in two sentences.	chat	Explain photosynthesis in two sentences.
+Give me one tip for staying focused while studying.	chat	Give me one tip for staying focused while studying.
+Why is the sky blue?	chat	Why is the sky blue?
+Convert twenty Celsius to Fahrenheit.	chat	Convert twenty Celsius to Fahrenheit.
+Who wrote Pride and Prejudice?	chat	Who wrote Pride and Prejudice?
+Suggest a quick vegetarian dinner idea.	chat	Suggest a quick vegetarian dinner idea.
+What is the square root of one hundred forty four?	chat	What is the square root of one hundred forty four?
+How do I boil a soft egg?	chat	How do I boil a soft egg?
+Tell me an interesting fact about octopuses.	chat	Tell me an interesting fact about octopuses.

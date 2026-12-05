@@ -37,3 +37,85 @@ def test_time_is_answered_locally():
     d = Deps()
     out = run("What time is it?", d)
     assert d.brain_calls == 0 and out and "It's" in out[0]
+
+
+from lumen.__main__ import Gate
+
+
+def test_unarmed_utterance_dropped():
+    assert not Gate().should_process(now=5.0)
+
+
+def test_enter_or_wake_arms_for_ten_seconds():
+    g = Gate()
+    g.arm(now=0.0)
+    assert g.should_process(now=9.0) and not Gate().should_process(now=9.0)
+    g2 = Gate()
+    g2.arm(now=0.0)
+    assert not g2.should_process(now=10.5)
+
+
+def test_own_voice_is_not_a_command():
+    g = Gate()
+    g.arm(now=0.0)
+    g.utterance_started(now=1.0, speaking=True)
+    assert not g.should_process(now=2.0)
+
+
+def test_barge_in_command_is_processed():
+    g = Gate()
+    g.turn_started()
+    g.utterance_started(now=1.0, speaking=True)
+    g.barge_in(now=1.3)
+    assert g.should_process(now=2.5)
+
+
+import json
+import httpx
+from lumen.__main__ import foreign_vram_mb, release_brain
+
+
+def test_release_brain_sends_keep_alive_zero():
+    seen = {}
+
+    def handler(req):
+        seen["path"], seen["body"] = req.url.path, json.loads(req.content)
+        return httpx.Response(200, json={})
+
+    async def go():
+        async with httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(handler)) as c:
+            await release_brain(c, "m")
+
+    asyncio.run(go())
+    assert seen == {"path": "/api/generate", "body": {"model": "m", "keep_alive": 0}}
+
+
+def test_release_brain_ignores_ollama_down():
+    def boom(req):
+        raise httpx.ConnectError("down")
+
+    async def go():
+        async with httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(boom)) as c:
+            await release_brain(c, "m")
+
+    asyncio.run(go())
+
+
+def test_foreign_vram_excludes_ollama_models():
+    ps = {"models": [{"name": "qwen3-vl:2b", "size_vram": 2600 * 2**20}]}
+    assert foreign_vram_mb(2893, ps) == 293
+    assert foreign_vram_mb(100, ps) == 0
+
+
+from lumen.__main__ import SORRY, safe_sentences
+
+
+def test_safe_sentences_turns_crash_into_apology():
+    async def broken():
+        yield "First."
+        raise ValueError("bad json")
+
+    async def go():
+        return [s async for s in safe_sentences(broken())]
+
+    assert asyncio.run(go()) == ["First.", SORRY]

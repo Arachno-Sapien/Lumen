@@ -1,0 +1,42 @@
+I can't find my phone, can you help?	find_object	phone
+Any idea where my wallet went?	find_object	wallet
+Is my water bottle somewhere on the desk?	find_object	water bottle
+Help me look for the TV remote.	find_object	TV remote
+Where's my charger?	find_object	charger
+What's on the table?	look	What's on the table?
+Can you see anything on the floor?	look	Can you see anything on the floor?
+Describe what you see.	look	Describe what you see.
+Is the door open?	look	Is the door open?
+Which of these two shirts is darker?	look	Which of these two shirts is darker?
+How many people are in the room?	look	How many people are in the room?
+Tell me what this is.	look	Tell me what this is.
+Is this banana ripe?	look	Is this banana ripe?
+What's the expiry date on this carton?	read_text	
+Can you read this for me?	read_text	
+What does the screen say?	read_text	
+Read me the instructions on the back.	read_text	
+What's the price on this tag?	read_text	
+My sister's birthday is on the fourth of March, remember it.	remember	My sister's birthday is on the fourth of March
+Save the wifi password, it's sunflower22.	remember	the wifi password, it's sunflower22
+Make a note: dentist on Friday at 3.	remember	dentist on Friday at 3
+Where is the nearest hospital?	chat	Where is the nearest hospital?
+Where are you from?	chat	Where are you from?
+Can you find me a recipe for biryani?	chat	Can you find me a recipe for biryani?
+Find me a good movie to watch.	chat	Find me a good movie to watch.
+Do you remember what my locker code is?	chat	Do you remember what my locker code is?
+How do I boil an egg?	chat	How do I boil an egg?
+What time does the sun set in winter?	chat	What time does the sun set in winter?
+Tell me something interesting.	chat	Tell me something interesting.
+Spot the difference between a crocodile and an alligator.	chat	Spot the difference between a crocodile and an alligator.
+Look, I just want to talk for a bit.	chat	Look, I just want to talk for a bit.
+What is the time complexity of binary search?	chat	What is the time complexity of binary search?
+Where is Lahore?	chat	Where is Lahore?
+Remember when we talked about Mars?	chat	Remember when we talked about Mars?
+Read me a short poem.	chat	Read me a short poem.
+Got a minute? What's the time now?	time	
+What's today?	date	
+Okay stop.	stop	
+Stop listening for a while.	pause	
+Where do penguins live?	chat	Where do penguins live?
+Can you look up the capital of Peru?	chat	Can you look up the capital of Peru?
+Is it going to rain later?	chat	Is it going to rain later?

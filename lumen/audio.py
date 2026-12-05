@@ -148,6 +148,42 @@ class Stt:
         return self._tokenizer.decode_batch(tokens)[0].strip()
 
 
+class WhisperStt:
+    """faster-whisper int8 STT fallback for non-English languages."""
+
+    def __init__(self, model_dir: Path, language: str, threads: int = 4) -> None:
+        from faster_whisper import WhisperModel
+
+        self.language = language
+        self._model = WhisperModel(
+            str(model_dir),
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=threads,
+            num_workers=1,
+        )
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        x = np.asarray(audio, dtype=np.float32).ravel()
+        segs, _ = self._model.transcribe(
+            x,
+            language=self.language,
+            beam_size=1,
+            vad_filter=False,
+            condition_on_previous_text=False,
+            without_timestamps=True,
+        )
+        return " ".join(s.text for s in segs).strip()
+
+
+def make_stt(language: str, models: Path, prof: dict) -> Stt | WhisperStt:
+    """Return Moonshine for English, or Whisper base int8 for other languages."""
+    threads = prof["threads"]["stt"]
+    if language == "en":
+        return Stt(models / prof["stt"], threads=threads)
+    return WhisperStt(models / prof["stt_fallback"], language, threads=threads)
+
+
 class WakeWord:
     """openWakeWord wrapper buffering Int16 frames to 1,280 samples (80 ms)."""
 
@@ -179,11 +215,13 @@ class Ears:
         endpointer: Endpointer,
         preroll_frames: int = 47,
         on_frame: Callable[[np.ndarray, float], None] | None = None,
+        on_start: Callable[[], None] | None = None,
     ) -> None:
         self._prob = prob
         self._endpointer = endpointer
         self._preroll_frames = preroll_frames
         self._on_frame = on_frame
+        self._on_start = on_start
         self.last_prob: float = 0.0
         self._barge_streak: int = 0
 
@@ -221,6 +259,8 @@ class Ears:
             if not capturing:
                 if ev == "start":
                     capturing = True
+                    if self._on_start is not None:
+                        self._on_start()
                     active = list(preroll)
                     active.append(f32)
                     preroll.clear()

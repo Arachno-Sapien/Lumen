@@ -38,19 +38,26 @@ _ROUTE_SCHEMA = {
 }
 
 _ROUTER_SYSTEM = (
-    "Classify the user's spoken request into exactly one action and argument.\n"
+    "Classify the user's spoken request for a local voice+camera assistant into one action and arg.\n"
     "Actions:\n"
-    "- look: visual question about the camera scene or an object's appearance/state. arg = full user text.\n"
-    "- read_text: read or transcribe text on a bottle, sign, label, letter, receipt, screen, or page. arg = \"\".\n"
-    "- find_object: locate a physical object (e.g. keys, wallet, glasses, cup). arg = object name.\n"
-    "- remember: store a fact or note for later. arg = fact to remember.\n"
-    "- chat: general knowledge, conversation, or anything not needing camera or memory. arg = full user text.\n"
+    "- look: visual question about what the camera currently sees (a room, table, person, food, object state). arg = full user text.\n"
+    "- read_text: read or transcribe printed/written text in front of the camera (a label, sign, receipt, tag, screen, carton, instructions). arg = \"\".\n"
+    "- find_object: help locate a physical item in the room (e.g. keys, remote, wallet, scissors, mug). arg = object name.\n"
+    "- remember: explicit instruction to save a new fact or note for later. arg = fact to save.\n"
+    "- chat: general knowledge, geography, recipes, recommendations, stories/poems, definitions, or questions about past conversations. arg = full user text.\n"
+    "Distinguish physical camera/room requests from general conversation:\n"
+    "- Places in the world ('Where is the train station?'), web lookups ('look up X'), recommendations ('find me a book'), "
+    "creative reading ('read me a story'), comparisons ('spot the difference'), or asking 'do you remember' / 'remember when' are chat.\n"
     "Examples:\n"
     "User: What colour is this shirt? -> {\"action\": \"look\", \"arg\": \"What colour is this shirt?\"}\n"
-    "User: Does this milk look spoiled? -> {\"action\": \"look\", \"arg\": \"Does this milk look spoiled?\"}\n"
+    "User: Is there a cup on the counter? -> {\"action\": \"look\", \"arg\": \"Is there a cup on the counter?\"}\n"
     "User: What does this pill bottle say? -> {\"action\": \"read_text\", \"arg\": \"\"}\n"
-    "User: Have you spotted my umbrella? -> {\"action\": \"find_object\", \"arg\": \"umbrella\"}\n"
+    "User: Read me a bedtime story. -> {\"action\": \"chat\", \"arg\": \"Read me a bedtime story.\"}\n"
+    "User: Help me locate the scissors. -> {\"action\": \"find_object\", \"arg\": \"scissors\"}\n"
+    "User: Where is the closest pharmacy? -> {\"action\": \"chat\", \"arg\": \"Where is the closest pharmacy?\"}\n"
+    "User: Find me a good mystery novel. -> {\"action\": \"chat\", \"arg\": \"Find me a good mystery novel.\"}\n"
     "User: Keep in mind that I parked on level three. -> {\"action\": \"remember\", \"arg\": \"I parked on level three\"}\n"
+    "User: Do you remember my email address? -> {\"action\": \"chat\", \"arg\": \"Do you remember my email address?\"}\n"
     "User: Why is the sky blue? -> {\"action\": \"chat\", \"arg\": \"Why is the sky blue?\"}"
 )
 
@@ -61,7 +68,7 @@ def _strip_punct(s: str) -> str:
 
 def _extract_object(text: str) -> str:
     m = re.search(
-        r"\b(?:my|the|a|an)\s+(.+?)(?:\s+(?:is|are|for me|anywhere|around here|right now))?[?.!,]*$",
+        r"\bmy\s+(.+?)(?:\s+(?:is|are|went|here|around(?:\s+here)?|anywhere|somewhere\b.*|on\s+the\b.*|for\s+me|right\s+now))?[?.!,]*$",
         text.strip(),
         re.IGNORECASE,
     )
@@ -88,23 +95,116 @@ def _full(text: str) -> str:
     return text.strip()
 
 
-# Ordered list of (compiled regex, action, arg-extractor). First match wins.
+# Narrow, high-precision rules. Ambiguous inputs fall through to llm_route.
 _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
     # Pause / resume before stop so "stop listening" routes to pause.
-    (re.compile(r"\b(?:pause|stop)\s+listening\b|\bmute\s+yourself\b|\bgo\s+to\s+sleep\b|\bsleep\s+now\b|\bstand\s+by\b|\bpause\s+for\s+a\s+bit\b|\btake\s+a\s+break\s+from\s+listening\b", re.I), "pause", _const("")),
-    (re.compile(r"\bresume(?:\s+listening)?\b|\bunpause\b|\bwake\s+up\b|\bstart\s+listening\b|\byou\s+can\s+listen\b|\blisten\s+again\b|\bcome\s+back\s+online\b", re.I), "resume", _const("")),
-    (re.compile(r"^\s*(?:please\s+|never\s+mind[,\s]+|enough[,\s]+)?(?:stop(?:\s+talking|\s+now)?|be\s+quiet(?:\s+please)?|cancel\s+that|shut\s+up|hush|quit\s+speaking)[.!?\s]*$", re.I), "stop", _const("")),
-    # Time and date fast paths.
-    (re.compile(r"\b(?:what(?:'s|\s+is)\s+the\s+time|what\s+time\s+is\s+it|tell\s+me\s+the\s+time|current\s+time|got\s+the\s+time|check\s+the\s+clock|how\s+late\s+is\s+it|time\s+check)\b", re.I), "time", _const("")),
-    (re.compile(r"\b(?:today'?s\s+date|what(?:'s|\s+is)\s+the\s+date|tell\s+me\s+the\s+date|current\s+date|what\s+day\s+(?:is\s+it|of\s+the\s+(?:week|month))|which\s+day\s+of\s+the\s+week|month\s+and\s+day|is\s+today\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b", re.I), "date", _const("")),
-    # Remember.
-    (re.compile(r"\b(?:remember(?:\s+that)?|don'?t\s+forget(?:\s+that)?|(?:please\s+|make\s+a\s+)?note\s+that|keep\s+in\s+mind(?:\s+that)?|save\s+this\s*:)\s+", re.I), "remember", _extract_after(r"(?:remember(?:\s+that)?|don'?t\s+forget(?:\s+that)?|(?:please\s+|make\s+a\s+)?note\s+that|keep\s+in\s+mind(?:\s+that)?|save\s+this\s*:)\s+(.+)$")),
-    # Read text before look/find so "read the label..." doesn't hit look.
-    (re.compile(r"\b(?:read\s+(?:the\s+|this\s+)?(?:label|sign|letter|expiry|page|text|ingredients|bottle|box|card|receipt)|transcribe\s+this|what\s+(?:does|is)\s+(?:this|the)\s+(?:letter|bottle|pill\s+bottle|screen|card|paper)\s+(?:say|written)|what(?:'s|\s+is)\s+(?:written|printed)\s+on\b)", re.I), "read_text", _const("")),
-    # Find object.
-    (re.compile(r"\b(?:where\s+did\s+i\s+(?:leave|put)|where\s+(?:is|are)|(?:can\s+you\s+|help\s+me\s+)?(?:find|locate)|look\s+for|spot|have\s+you\s+spotted|do\s+you\s+see\b.*\banywhere|is\s+(?:my|the)\b.*\baround\s+here)\b", re.I), "find_object", _extract_object),
+    (
+        re.compile(
+            r"\b(?:pause|stop)\s+listening\b|\bmute\s+yourself\b|\bgo\s+to\s+sleep\b|"
+            r"\bsleep\s+now\b|\bstand\s+by\b|\bpause\s+for\s+a\s+bit\b|\btake\s+a\s+break\s+from\s+listening\b",
+            re.I,
+        ),
+        "pause",
+        _const(""),
+    ),
+    (
+        re.compile(
+            r"\bresume(?:\s+listening)?\b|\bunpause\b|\bwake\s+up\b|\bstart\s+listening\b|"
+            r"\byou\s+can\s+listen\b|\blisten\s+again\b|\bcome\s+back\s+online\b",
+            re.I,
+        ),
+        "resume",
+        _const(""),
+    ),
+    (
+        re.compile(
+            r"^\s*(?:(?:ok|okay|alright|hey|please|never\s+mind|enough)[,.\s]+)*"
+            r"(?:stop(?:\s+talking|\s+now)?|be\s+quiet(?:\s+please)?|cancel\s+that|shut\s+up|hush|quit\s+speaking)[.!?\s]*$",
+            re.I,
+        ),
+        "stop",
+        _const(""),
+    ),
+    # Time fast path: whole sentence must ask for the current clock time.
+    (
+        re.compile(
+            r"^\s*(?:(?:got\s+a\s+minute|excuse\s+me|hey|ok|okay|please)[,?.\s]+)*"
+            r"(?:(?:can\s+you\s+|could\s+you\s+)?(?:tell\s+me|check)\s+(?:the\s+time(?:\s+now)?|the\s+clock(?:\s+for\s+me)?)|"
+            r"(?:do\s+you\s+know\s+)?what(?:'s|\s+is)\s+the\s+time(?:\s+(?:now|right\s+now|please))?|"
+            r"(?:do\s+you\s+know\s+)?what\s+time\s+(?:is\s+it|it\s+is)(?:\s+(?:now|right\s+now))?|"
+            r"current\s+time(?:\s+please)?|got\s+the\s+time|how\s+late\s+is\s+it|time\s+check)[.?\s!]*$",
+            re.I,
+        ),
+        "time",
+        _const(""),
+    ),
+    # Date fast path.
+    (
+        re.compile(
+            r"^\s*(?:(?:hey|ok|okay|please)[,?.\s]+)*"
+            r"(?:what(?:'s|\s+is)\s+today(?:'s\s+date)?|what\s+day\s+is\s+(?:it\s+)?today|"
+            r"today'?s\s+date|what(?:'s|\s+is)\s+the\s+date(?:\s+today)?|tell\s+me\s+the\s+date|"
+            r"(?:give\s+me\s+)?(?:today'?s|the\s+current)\s+date|current\s+date(?:\s+please)?|"
+            r"(?:what|which)\s+day\s+(?:is\s+it|of\s+the\s+(?:week|month)\s+is\s+it)|"
+            r"what\s+month\s+and\s+day\s+is\s+it|is\s+today\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))[.?\s!]*$",
+            re.I,
+        ),
+        "date",
+        _const(""),
+    ),
+    # Remember: instruction at start (excluding questions/stories) or trailing ", remember (it|that)".
+    (
+        re.compile(
+            r"^\s*(?:please\s+)?(?:remember(?:\s+that)?(?!\s+(?:when|what|where|why|how|who)\b)|"
+            r"don'?t\s+forget(?:\s+that)?|(?:make\s+a\s+)?note(?:\s+that|\s*:)|"
+            r"keep\s+in\s+mind(?:\s+that)?|save\s+(?:this|that)\s*:?)\s+",
+            re.I,
+        ),
+        "remember",
+        _extract_after(
+            r"^\s*(?:please\s+)?(?:remember(?:\s+that)?|don'?t\s+forget(?:\s+that)?|"
+            r"(?:make\s+a\s+)?note(?:\s+that|\s*:)|keep\s+in\s+mind(?:\s+that)?|save\s+(?:this|that)\s*:?)\s+(.+)$"
+        ),
+    ),
+    (
+        re.compile(r"^.+,\s*remember\s+(?:it|that)[.!\s]*$", re.I),
+        "remember",
+        _extract_after(r"^(.+?),\s*remember\s+(?:it|that)[.!\s]*$"),
+    ),
+    # Read text: physical text targets or explicit "read this".
+    (
+        re.compile(
+            r"\b(?:read\s+(?:me\s+)?(?:the\s+|this\s+)?(?:label|sign|letter|expiry|page|text|ingredients|bottle|box|card|receipt|instructions|price|tag)|"
+            r"read\s+this(?:\s+(?:for\s+me|aloud|out\s+loud))?[.?\s!]*$|transcribe\s+this|"
+            r"what\s+(?:does|is)\s+(?:this|the)\s+(?:letter|bottle|pill\s+bottle|screen|card|paper|label|sign|tag)\s+(?:say|written)|"
+            r"what(?:'s|\s+is)\s+(?:written|printed)\s+on\b)",
+            re.I,
+        ),
+        "read_text",
+        _const(""),
+    ),
+    # Find object: personal belongings only ("my ...").
+    (
+        re.compile(
+            r"\b(?:where\s+did\s+i\s+(?:leave|put)\s+my|where(?:'s|\s+is|\s+are)\s+my\b|"
+            r"have\s+you\s+(?:seen|spotted)\s+my\b|(?:help\s+me\s+|can\s+you\s+)?(?:find|locate|look\s+for)\s+my\b|"
+            r"\bfind\s+my\b|\bspot\s+my\b|\bis\s+my\b.*\b(?:here|around|anywhere|somewhere|on\s+the)\b)",
+            re.I,
+        ),
+        "find_object",
+        _extract_object,
+    ),
     # Explicit visual scene questions.
-    (re.compile(r"\b(?:in\s+front\s+of\s+me|what\s+am\s+i\s+holding|what\s+colou?r\s+is\s+this|describe\s+the\s+scene|look\s+at\s+this|does\s+this\s+.+\s+look|what\s+does\s+my\s+desk\s+look\s+like)\b", re.I), "look", _full),
+    (
+        re.compile(
+            r"\b(?:in\s+front\s+of\s+me|what\s+am\s+i\s+holding|what\s+colou?r\s+is\s+this|"
+            r"describe\s+(?:the\s+scene|what\s+you\s+see)|look\s+at\s+this|"
+            r"does\s+this\s+\w+\s+look\s+\w+|what\s+does\s+my\s+desk\s+look\s+like)\b",
+            re.I,
+        ),
+        "look",
+        _full,
+    ),
 ]
 
 
