@@ -19,6 +19,8 @@ dependencies = [
     "piper-tts>=1.8.0",
     "useful-moonshine-onnx>=20251121",
     "sounddevice>=0.5.6",
+    "sqlcipher3>=0.7.0",
+    "keyring>=25.7.0",
 ]
 
 [dependency-groups]

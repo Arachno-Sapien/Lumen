@@ -76,3 +76,39 @@ def test_no_permission_after_a_safety_question(claim):
 def test_a_sentence_with_both_a_warning_and_a_permission_is_not_permission():
     out = run("Is it safe to cross?", "It is not safe on the left, but you can cross on the right.")
     assert not any("you can cross" in s for s in out) and any("not safe on the left" in s for s in out)
+
+
+@pytest.mark.parametrize(
+    "claim",
+    ["It is not dangerous.", "It isn't unsafe.", "Everything is clear.", "It looks clear ahead.", "The crossing is clear.",
+     "It's clear on both sides.", "There is not a car in sight and it is safe to cross.", "You can safely cross.",
+     "I do not see anything, it is safe.", "You can now go.", "The way ahead is free of obstacles."],
+)
+def test_reworded_permission_is_still_removed(claim):
+    out = " ".join(run("Can I cross the road now?", claim)).lower()
+    for word in ("it is safe", "safely", "clear", "not dangerous", "unsafe", "you can", "free of"):
+        assert word not in out.replace("i can't tell whether that's safe.", "")
+
+
+@pytest.mark.parametrize(
+    "warning,kept",
+    [
+        ("You should wait, a car is coming.", "You should wait, a car is coming."),
+        ("You could fall, there is a step.", "You could fall, there is a step."),
+        ("Yes, a bus is coming from the left.", "a bus is coming from the left"),
+        ("The road is clear but a cyclist is approaching.", "a cyclist is approaching"),
+    ],
+)
+def test_other_hazard_wording_survives(warning, kept):
+    assert kept in " ".join(run("Can I cross now?", warning))
+
+
+def test_permission_questions_are_guarded_in_plain_chat_too():
+    async def go():
+        async def said():
+            yield "Yes, you can go."
+
+        return [s async for s in guard("Can I go in now?", said(), camera=False)]
+
+    out = asyncio.run(go())
+    assert "can't tell" in out[0] and not any("you can go" in s.lower() for s in out)

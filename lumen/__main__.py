@@ -25,8 +25,9 @@ from lumen.bench import append_jsonl, vram_mb
 from lumen.brain import brain_from_config
 from lumen.config import Config, load, profile, version_at_least
 from lumen.devices import Camera, DeviceError, LaptopAudio, enter_pressed
+from lumen.memory import Memory, stored_key, to_user, turn as memory_turn
 from lumen.router import route
-from lumen.safety import guard
+from lumen.safety import HAZARDS, asks_permission, guard
 from lumen.speech import Mouth, piper_voice
 from lumen.vision import READ_PROMPT, encode, look_prompt, problem
 
@@ -34,6 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "data" / "models"
 TURNS_LOG = ROOT / "data" / "logs" / "turns.jsonl"
 DEBUG_LOG = ROOT / "data" / "logs" / "debug.log"
+MEMORY_DB = ROOT / "data" / "memory.db"
 OLLAMA = "http://127.0.0.1:11434"
 SORRY = "Sorry, something went wrong with that one."
 _WAKE_RX = re.compile(r"^\W*(?:hey|hi|hay)\W+jarvis\b\W*", re.I)
@@ -91,6 +93,16 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
     if len(re.findall(r"\w", text)) < 2:
         return
 
+    pending = getattr(deps, "pending", None)
+    if pending is not None:  # Lumen just asked a question: is this the answer?
+        deps.pending = None
+        answer = pending(text)
+        if answer is not None:
+            deps.last_route, deps.last_route_ms = "answer", 0.0
+            async for sentence in answer:
+                yield sentence
+            return
+
     t_route = time.perf_counter()
     r = await route(text, deps.client, deps.model)
     route_ms = (time.perf_counter() - t_route) * 1000
@@ -134,18 +146,25 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         if bad:
             yield bad
             return
-        prompt = READ_PROMPT if reading else look_prompt(text)
+        prompt = READ_PROMPT if reading else HAZARDS if asks_permission(text) else look_prompt(text)
         async for sentence in guard(text, deps.brain.reply(prompt, encode(img), 400 if reading else 200)):
             yield sentence
         return
     if r.action == "find_object":
         yield "I can't find objects yet."
         return
-    if r.action == "remember":
-        yield "I can't remember things yet."
+    if r.action in ("remember", "recall", "list_facts", "forget", "remind", "list_reminders"):
+        async for sentence in memory_turn(r.action, r.arg, text, deps, datetime.now()):
+            yield sentence
         return
 
-    async for sentence in guard(text, deps.brain.reply(text), camera=False):
+    brain, prompt = deps.brain, text
+    notes = deps.memory.search(text) if getattr(deps, "memory", None) else []
+    if notes:
+        prompt += "\n\nNotes I asked you to remember. Use them only if they help answer:\n" + "\n".join(f"- {t}" for _, t in notes)
+        if not deps.cloud_memory and getattr(brain, "fallback", None):
+            brain = brain.fallback  # notes never go to a cloud model unless the user allowed it
+    async for sentence in guard(text, brain.reply(prompt), camera=False):
         yield sentence
 
 
@@ -217,6 +236,7 @@ async def run_loop(debug: bool = False) -> None:
     threads = prof["threads"]
 
     camera = Camera()
+    memory = reminder_task = None
     async with httpx.AsyncClient(base_url=OLLAMA, timeout=60.0) as client:
         try:
             await _check_ollama(client, cfg, prof)
@@ -227,6 +247,7 @@ async def run_loop(debug: bool = False) -> None:
             synth, tts_rate = piper_voice(MODELS, cfg.voice or prof["tts"], threads=threads["tts"])
             audio = LaptopAudio()
             brain = brain_from_config(cfg, client)
+            memory = Memory(MEMORY_DB, stored_key())
 
             if cfg.provider == "openai":
                 print(f"Cloud chat active: {cfg.api_model} via {cfg.api_base} (images stay local={not cfg.cloud_images}).")
@@ -256,6 +277,9 @@ async def run_loop(debug: bool = False) -> None:
                 client=client,
                 model=prof["brain"],
                 camera=camera,
+                memory=memory,
+                cloud_memory=cfg.cloud_memory,
+                pending=None,
                 paused=False,
                 last_route="chat",
                 last_route_ms=0.0,
@@ -264,6 +288,7 @@ async def run_loop(debug: bool = False) -> None:
             gate = Gate()
             turn_task: asyncio.Task[None] | None = None
             barge_in_flag = False
+            last_wake = -10.0
             loop = asyncio.get_running_loop()
 
             def interrupt(now: float) -> None:
@@ -276,14 +301,21 @@ async def run_loop(debug: bool = False) -> None:
                     turn_task.cancel()
 
             def on_frame(frame: np.ndarray, _prob: float) -> None:
+                nonlocal last_wake
                 now = loop.time()
-                called = enter_pressed()
-                if wake is not None and not deps.paused and wake.hit(frame):
-                    called = True
-                if called and mouth.speaking:
+                entered = enter_pressed()
+                woke = wake is not None and not deps.paused and wake.hit(frame)
+                just_woke = woke and now - last_wake > 1.0  # one phrase scores on many frames
+                if woke:
+                    last_wake = now
+                if (entered or just_woke) and mouth.speaking:
                     interrupt(now)
                     ears.drop()
-                elif called:
+                elif just_woke:
+                    # Cut the phrase out by time. It's often transcribed as other words ("Hey jobys").
+                    gate.arm(now)
+                    ears.drop()
+                elif entered:
                     gate.arm(now)
                 elif cfg.voice_interrupt and ears.barge_in(mouth.speaking):
                     interrupt(now)
@@ -326,6 +358,7 @@ async def run_loop(debug: bool = False) -> None:
                         spoken_parts.append(s)
                         yield s
 
+                deps.last_route, deps.last_route_ms = "none", 0.0  # in case the turn is cut before routing
                 try:
                     await mouth.speak(sentences())
                 except asyncio.CancelledError:
@@ -348,6 +381,24 @@ async def run_loop(debug: bool = False) -> None:
                         row["error"] = error_name
                     append_jsonl(TURNS_LOG, row)
 
+                if deps.pending is not None:  # Lumen asked something, so listen without the wake word
+                    await asyncio.sleep(0.25)  # let its own voice fade from the room
+                    ears.drop()
+                    gate.arm(loop.time(), 12.0)
+
+            async def speak_reminders() -> None:
+                nonlocal turn_task
+                while True:
+                    for rid, _, what in memory.due(datetime.now()):
+                        if turn_task is not None and not turn_task.done():
+                            break  # never talk over a conversation; try again shortly
+                        turn_task = asyncio.create_task(say_once(f"Reminder: {to_user(what)}."))
+                        await asyncio.wait({turn_task})
+                        if not turn_task.cancelled() and turn_task.exception() is None:
+                            memory.done(rid)
+                    await asyncio.sleep(5)
+
+            reminder_task = asyncio.create_task(speak_reminders())
             print("Listening (say wake word or press Enter, Ctrl+C to quit)...")
             async for utt in ears.utterances(audio.frames()):
                 # The user stopped talking before the end-of-speech silence, which counts as latency.
@@ -360,6 +411,10 @@ async def run_loop(debug: bool = False) -> None:
                     await asyncio.gather(turn_task, return_exceptions=True)
                 turn_task = asyncio.create_task(process_utterance(utt, speech_end))
         finally:
+            if reminder_task is not None:
+                reminder_task.cancel()
+            if memory is not None:
+                memory.close()
             camera.close()
             await release_brain(client, prof["brain"])
 

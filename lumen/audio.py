@@ -230,7 +230,7 @@ class Ears:
         self._drop = False
 
     def drop(self) -> None:
-        """Forget audio heard so far, so Lumen's own voice isn't glued to the user's command."""
+        """Forget audio heard so far (the wake phrase, or Lumen's own voice) and wait for the command."""
         self._drop = True
 
     def barge_in(self, speaking: bool) -> bool:
@@ -264,7 +264,9 @@ class Ears:
                 self._on_frame(arr, p)
             if self._drop:
                 self._drop = capturing = False
+                tail = (active or list(preroll))[-2:]  # 64 ms, in case the command has already begun
                 preroll.clear()
+                preroll.extend([*tail, f32])
                 active.clear()
                 self._endpointer.reset()
                 continue

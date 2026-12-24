@@ -22,6 +22,11 @@ ACTIONS = (
     "read_text",
     "find_object",
     "remember",
+    "recall",
+    "list_facts",
+    "forget",
+    "remind",
+    "list_reminders",
     "stop_looking",
     "chat",
 )
@@ -158,8 +163,33 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
         "date",
         _const(""),
     ),
-    # Asking about a memory is a question, not something to save.
-    (re.compile(r"^\s*(?:(?:do|did|can)\s+you\s+(?:still\s+)?remember|remember\s+when)\b", re.I), "chat", _full),
+    # Reminders and stored notes. Questions about a memory come before the rule that saves one.
+    (re.compile(r"\b(?:what|which|list|read|any|tell)\b.*\breminders\b", re.I), "list_reminders", _const("")),
+    (
+        re.compile(r"^\W*(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:remind\s+me|set\s+(?:a|me\s+a)\s+reminder)\b", re.I),
+        "remind",
+        _full,
+    ),
+    (
+        re.compile(r"\bwhat\s+do\s+you\s+remember\W*$|\b(?:list|read|what\s+are)\s+(?:me\s+)?(?:all\s+)?my\s+notes\b", re.I),
+        "list_facts",
+        _const(""),
+    ),
+    (re.compile(r"^\W*remember\s+when\b|\bdo\s+you\s+remember\s+when\s+we\b", re.I), "chat", _full),
+    (
+        re.compile(
+            r"^\W*(?:do|did|can)\s+you\s+(?:still\s+)?remember\b|\bwhat\s+do\s+you\s+remember\s+about\b|"
+            r"^\W*(?:what|when|who)(?:'s|\s+is|\s+are|\s+was)\s+my\b|^\W*where\s+did\s+i\s+park\b",
+            re.I,
+        ),
+        "recall",
+        _full,
+    ),
+    (
+        re.compile(r"^\W*(?:please\s+)?forget\s+(?!it\b)\S", re.I),
+        "forget",
+        _extract_after(r"forget\s+(?:about\s+)?(.+)$"),
+    ),
     # Remember: instruction at start (excluding questions/stories) or trailing ", remember (it|that)".
     (
         re.compile(

@@ -12,6 +12,7 @@ Except for realvoice, Piper speaks the prompts, so these measure the pipeline, n
 import asyncio
 import dataclasses
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -249,6 +250,7 @@ def rehearse(out: Path) -> None:
             stopped = stopped or time.perf_counter()
 
     app.LaptopAudio, app.enter_pressed, app.TURNS_LOG = FakeAudio, enter_pressed, out
+    app.MEMORY_DB, app.stored_key = Path(tempfile.mkdtemp()) / "memory.db", lambda: "0" * 64  # not the user's notes
     real_load = app.load  # this fake room has no echo, like headphones, so talking over Lumen is on
     app.load = lambda path: dataclasses.replace(real_load(path), voice_interrupt=True)
     asyncio.run(app.run_loop())

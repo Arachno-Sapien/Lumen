@@ -1,0 +1,195 @@
+"""Facts and reminders in an encrypted SQLite file, and the spoken conversation around them."""
+
+from datetime import datetime
+from pathlib import Path
+import re
+import secrets
+from typing import AsyncIterator
+
+from lumen.when import parse_when, say_when
+
+_YES = re.compile(r"^\W*(?:yes|yeah|yep|yup|sure|correct|right|ok|okay|please\s+do|that's\s+right|save\s+it|do\s+it)\b", re.I)
+_NO = re.compile(r"^\W*(?:no|nope|nah|don't|cancel|wrong|never\s+mind|stop)\b", re.I)
+_COMMON = set(
+    "a an the is are was were am be been do does did can could would will you your i my me mine we our it its this that "
+    "of to in on at for with and or not what whats when whens where wheres who whos why how which remember still tell "
+    "know about have has had please".split()
+)
+
+
+def to_user(text: str) -> str:
+    """Turn the user's own words around: "my keys" becomes "your keys"."""
+    for a, b in ((r"I\s+was", "you were"), (r"I\s+am|I'm", "you're"), (r"I", "you"), (r"me", "you"),
+                 (r"my", "your"), (r"mine", "yours"), (r"myself", "yourself")):
+        text = re.sub(rf"\b(?:{a})\b", b, text, flags=re.I)
+    return text
+
+
+def stored_key() -> str:
+    """Return the database key from Windows Credential Manager, creating it the first time."""
+    import keyring
+
+    key = keyring.get_password("lumen", "memory")
+    if key is None:
+        key = secrets.token_hex(32)
+        keyring.set_password("lumen", "memory", key)
+    return key
+
+
+class Memory:
+    def __init__(self, path: Path, key: str) -> None:
+        from sqlcipher3 import dbapi2
+
+        if not re.fullmatch(r"[0-9a-f]{64}", key):
+            raise ValueError("the memory key must be 64 hex digits")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._db = dbapi2.connect(str(path), isolation_level=None)
+        self._db.execute(f"PRAGMA key = \"x'{key}'\"")
+        self._db.execute("PRAGMA journal_mode = WAL")
+        self._db.execute("PRAGMA secure_delete = ON")
+        self._db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS facts USING fts5(text, created UNINDEXED, tokenize='porter unicode61')")
+        self._db.execute("CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due TEXT NOT NULL, text TEXT NOT NULL)")
+
+    def close(self) -> None:
+        self._db.close()
+
+    def add_fact(self, text: str, now: datetime) -> None:
+        self._db.execute("INSERT INTO facts VALUES (?, ?)", (text, now.isoformat()))
+
+    def facts(self) -> list[str]:
+        return [t for (t,) in self._db.execute("SELECT text FROM facts ORDER BY rowid")]
+
+    def last(self) -> tuple[int, str] | None:
+        return self._db.execute("SELECT rowid, text FROM facts ORDER BY rowid DESC LIMIT 1").fetchone()
+
+    def search(self, query: str, limit: int = 3) -> list[tuple[int, str]]:
+        """Best matching facts first. Common words are ignored, so an unrelated question finds nothing."""
+        words = [w for w in re.findall(r"\w+", query.lower().replace("'", "")) if w not in _COMMON]
+        if not words:
+            return []
+        match = " OR ".join(f'"{w}"' for w in words)
+        return self._db.execute(
+            "SELECT rowid, text FROM facts WHERE facts MATCH ? ORDER BY bm25(facts) LIMIT ?", (match, limit)
+        ).fetchall()
+
+    def forget(self, rowid: int) -> None:
+        self._db.execute("DELETE FROM facts WHERE rowid = ?", (rowid,))
+
+    def wipe(self) -> None:
+        self._db.execute("DELETE FROM facts")
+        self._db.execute("DELETE FROM reminders")
+        self._db.execute("VACUUM")
+        self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def add_reminder(self, due: datetime, text: str) -> None:
+        self._db.execute("INSERT INTO reminders (due, text) VALUES (?, ?)", (due.isoformat(), text))
+
+    def reminders(self) -> list[tuple[int, datetime, str]]:
+        rows = self._db.execute("SELECT id, due, text FROM reminders ORDER BY due").fetchall()
+        return [(i, datetime.fromisoformat(d), t) for i, d, t in rows]
+
+    def due(self, now: datetime) -> list[tuple[int, datetime, str]]:
+        return [r for r in self.reminders() if r[1] <= now]
+
+    def done(self, rid: int) -> None:
+        self._db.execute("DELETE FROM reminders WHERE id = ?", (rid,))
+
+
+async def _say(*sentences: str) -> AsyncIterator[str]:
+    for s in sentences:
+        yield s
+
+
+def _confirm(deps, on_yes, no: str, yes_rx: re.Pattern = _YES) -> None:
+    """Ask the next utterance for a yes. deps.pending returns None if the user said something else."""
+
+    def reply(text: str):
+        if yes_rx.search(text):
+            return _say(on_yes())
+        return _say(no) if _NO.search(text) or _YES.search(text) else None
+
+    deps.pending = reply
+
+
+async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIterator[str]:
+    """Handle one memory request, yielding sentences to speak."""
+    mem: Memory = deps.memory
+
+    if action == "remember":
+        fact = arg.strip()
+
+        def save() -> str:
+            mem.add_fact(fact, now)
+            return "I'll remember that."
+
+        # Read back first: 3 of 7 spoken facts had a misheard word (docs/09, Finding 4).
+        _confirm(deps, save, "Okay, I won't save it.")
+        yield f"I heard: {to_user(fact)}."
+        yield "Shall I remember that?"
+
+    elif action == "recall":
+        found = mem.search(text, limit=1)
+        yield f"You told me: {to_user(found[0][1])}." if found else "I don't have a note about that."
+
+    elif action == "list_facts":
+        facts = mem.facts()
+        if not facts:
+            yield "I don't have any notes yet."
+            return
+        yield f"I have {len(facts)} note{'s' if len(facts) > 1 else ''}."
+        for f in facts[-5:]:
+            yield f"{to_user(f).rstrip('.').capitalize()}."
+
+    elif action == "forget":
+        target = arg.strip().lower()
+        if target == "everything":
+
+            def wipe() -> str:
+                mem.wipe()
+                return "Done. I've forgotten all your notes and reminders."
+
+            _confirm(deps, wipe, "Okay, I'll keep everything.", re.compile(r"\bforget\s+everything\b", re.I))
+            yield "This deletes all your notes and reminders for good."
+            yield "To go ahead, say: yes, forget everything."
+            return
+        found = mem.last() if target in ("that", "it", "this", "the last one") else next(iter(mem.search(arg, 1)), None)
+        if found is None:
+            yield "I don't have a note about that."
+            return
+
+        def forget() -> str:
+            mem.forget(found[0])
+            return "Forgotten."
+
+        _confirm(deps, forget, "Okay, I'll keep it.")
+        yield f"The note is: {to_user(found[1])}."
+        yield "Shall I forget it?"
+
+    elif action == "remind":
+        due, what = parse_when(text, now)
+        if not what:
+            yield "What should I remind you about? Please say the whole reminder."
+        elif due is not None and due <= now:
+            yield "That time has already passed."
+        elif due is None:
+
+            def with_time(reply: str):
+                when, _ = parse_when(reply if re.match(r"\W*(?:in|at|on|for|to|half|quarter)\b", reply, re.I) else f"at {reply}", now)
+                return None if when is None else _say(_set(mem, when, what, now))
+
+            deps.pending = with_time
+            yield "When should I remind you?"
+        else:
+            yield _set(mem, due, what, now)
+
+    elif action == "list_reminders":
+        items = mem.reminders()
+        if not items:
+            yield "You have no reminders."
+        for _, due, what in items[:5]:
+            yield f"{say_when(due, now).capitalize()}: {to_user(what)}."
+
+
+def _set(mem: Memory, due: datetime, what: str, now: datetime) -> str:
+    mem.add_reminder(due, what)
+    return f"Okay, {say_when(due, now)} I'll remind you to {to_user(what)}."

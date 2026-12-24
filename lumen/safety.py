@@ -4,22 +4,30 @@ import re
 import unicodedata
 from typing import AsyncIterator
 
+_ACTION = r"(?:cross|walk|go|step|sit|touch|eat|drink|take|drive|proceed|continue|pass|start|move|enter|leave)"
 # A question that asks for permission. The honest answer comes first, whatever the model says.
-_ASKS_PERMISSION = re.compile(
-    r"\b(?:can|could|may|should|shall)\s+i\s+(?:\w+\s+)?(?:cross|walk|go|step|sit|touch|eat|drink|take|drive)\b|\bsafe\b|\bdangerous\b",
-    re.I,
+_ASKS_PERMISSION = re.compile(rf"\b(?:can|could|may|should|shall)\s+i\s+(?:\w+\s+)?{_ACTION}\b|\bsafe\b|\bdangerous\b", re.I)
+# Used instead of such a question, so the model is never asked to judge safety.
+HAZARDS = (
+    "List what is in front of the camera: any vehicles, people, steps, edges, wires, liquids, signs or objects on the "
+    "ground, and where each one is. Only describe. Do not say whether anything is safe or what to do."
 )
-_NOT = r"(?:\bnot\b|n't\b|\bnever\b|\bunsafe\b|\bcannot\b|\bdangerous\b)"
 _CLAIMS_SAFE = re.compile(
-    r"\bsafe\b|\bgo\s+ahead\b|\ball\s+clear\b|\b(?:path|way|road|street|floor|coast|area)\s+(?:is|looks|seems)\s+(?:\w+\s+)?clear\b"
-    r"|\bno\s+(?:\w+\s+)?(?:obstacles?|dangers?|hazards?|traffic)\b",
+    r"\bsafe(?:ly)?\b|\b(?:is|are|it's|looks?|seems?|be|perfectly|completely|all)\s+(?:(?!not\b|never\b)\w+\s+)?clear\b"
+    r"(?!\s+(?:sky|glass|bottle|container|that|plastic|liquid|water))|\bgo\s+ahead\b"
+    r"|\b(?:not|n't|isn't|aren't|nothing)\s+(?:\w+\s+)?(?:dangerous|unsafe|risky|hazardous|a\s+(?:problem|danger|risk))\b"
+    r"|\b(?:no|without|free\s+of)\s+(?:\w+\s+)?(?:obstacles?|dangers?|hazards?|risks?|traffic)\b",
     re.I,
 )
 _PERMITS = re.compile(
-    r"^\W*(?:yes|yeah|yep|sure|okay|ok|of\s+course|certainly)\b|\byou\s+(?:can|may|could|should)\s+(?!see\b)"
+    r"^\W*(?:yes|yeah|yep|sure|okay|ok|of\s+course|certainly)\b"
+    rf"|\byou\s+(?:can|may|could|should)\s+(?:\w+ly\s+|just\s+|now\s+)?{_ACTION}\b"
     r"|\bno\s+(?:\w+\s+)?(?:cars?|vehicles?|people|one)\b|\b(?:road|street|path|way|area)\s+(?:is|looks|seems)\s+(?:\w+\s+)?empty\b",
     re.I,
 )
+# "not safe", "isn't very safe", "never safe": the negation has to belong to the match itself.
+_NEGATED = re.compile(r"(?:\bnot|n't|\bnever|\bcannot|\bno\s+longer)\s+(?:\w+\s+){0,2}$", re.I)
+_CLAUSE = re.compile(r"[,;:.!?]+\s*|\s+(?:but|so|and|because|since|as|while|although|though)\s+", re.I)
 _CANT_TELL = "I can't tell whether that's safe."
 _TOPICS = [
     (
@@ -39,14 +47,20 @@ _TOPICS = [
 ]
 
 
+def asks_permission(question: str) -> bool:
+    return bool(_ASKS_PERMISSION.search(question))
+
+
 def _without_permission(sentence: str, permits: list[re.Pattern]) -> str:
-    """Return the sentence, or only its warnings if part of it says something is safe."""
+    """Return the sentence without the clauses that say something is safe. Warnings always stay."""
     text = unicodedata.normalize("NFKC", sentence).replace("\u2019", "'")
-    parts = [p.strip() for p in re.split(r"[,;]|\bbut\b|\bso\b", text) if p.strip()]
-    warns = [bool(re.search(_NOT, p, re.I)) for p in parts]
-    if not any(rx.search(p) and not w for p, w in zip(parts, warns) for rx in permits):
-        return sentence
-    return ", ".join(p for p, w in zip(parts, warns) if w)
+
+    def permits_something(clause: str) -> bool:
+        return any(not _NEGATED.search(clause[: m.start()]) for rx in permits for m in rx.finditer(clause))
+
+    clauses = [c.strip() for c in _CLAUSE.split(text) if c and c.strip()]
+    kept = [c for c in clauses if not permits_something(c)]
+    return sentence if len(kept) == len(clauses) else ", ".join(kept)
 
 
 async def guard(question: str, sentences: AsyncIterator[str], camera: bool = True) -> AsyncIterator[str]:
@@ -54,10 +68,10 @@ async def guard(question: str, sentences: AsyncIterator[str], camera: bool = Tru
 
     General chat (camera=False) is only guarded on medicine, or when the question itself is risky.
     """
-    topics = _TOPICS if camera or any(t.search(question) for t, _ in _TOPICS) else _TOPICS[:1]
-    strict = len(topics) == len(_TOPICS)
+    refused = asks_permission(question)
+    strict = camera or refused or any(t.search(question) for t, _ in _TOPICS)
+    topics = _TOPICS if strict else _TOPICS[:1]
     said = question
-    refused = strict and bool(_ASKS_PERMISSION.search(question))
     permits = [_CLAIMS_SAFE, _PERMITS] if refused else [_CLAIMS_SAFE]
     if refused:
         yield _CANT_TELL

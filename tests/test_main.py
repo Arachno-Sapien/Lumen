@@ -8,6 +8,13 @@ from lumen.__main__ import handle, strip_wake
 from lumen.devices import DeviceError
 
 
+@pytest.fixture(autouse=True)
+def private_memory(monkeypatch, tmp_path):
+    """Never touch the real notes or Windows Credential Manager from a test."""
+    monkeypatch.setattr("lumen.__main__.MEMORY_DB", tmp_path / "memory.db")
+    monkeypatch.setattr("lumen.__main__.stored_key", lambda: "0" * 64)
+
+
 class Deps:
     def __init__(self):
         self.brain_calls = 0
@@ -233,7 +240,7 @@ def _room(monkeypatch, tmp_path, speech_16k, script, echo_peak=1600, voice_inter
     """Run the real loop in a simulated room: the mic hears the user plus Lumen's own speaker output.
 
     script is a list of (when, text). when is "quiet" (Lumen is silent), "talking" (1 s into a reply)
-    or "enter" (the same, but the user presses Enter first).
+    "enter" (the same, but the user presses Enter first) or "answer" (0.8 s after Lumen's reply).
     Returns the logged turns and the number of times playback was cut off.
     """
     import dataclasses
@@ -241,7 +248,7 @@ def _room(monkeypatch, tmp_path, speech_16k, script, echo_peak=1600, voice_inter
     import lumen.__main__ as app
     from scipy.signal import resample_poly
 
-    rng, loop_state = np.random.default_rng(0), {"cuts": 0, "since": None, "last": 0.0, "enter": False}
+    rng, loop_state = np.random.default_rng(0), {"cuts": 0, "since": None, "last": 0.0, "enter": False, "said": 0.0}
     echo = np.zeros(0)
 
     class Room:
@@ -256,11 +263,12 @@ def _room(monkeypatch, tmp_path, speech_16k, script, echo_peak=1600, voice_inter
                 talking = loop_state["since"] is not None
                 if not len(user) and pending:
                     when, text = pending[0]
-                    ready = (talking and now - loop_state["since"] > 1.0) if when != "quiet" else (
-                        not talking and now - max(loop_state["last"], start) > 1.5)
+                    ready = (talking and now - loop_state["since"] > 1.0) if when in ("talking", "enter") else (
+                        not talking and loop_state["last"] > loop_state["said"] and now - loop_state["last"] > 0.8
+                        if when == "answer" else not talking and now - max(loop_state["last"], start) > 1.5)
                     if ready:
                         pending.pop(0)
-                        loop_state["enter"] = when == "enter"
+                        loop_state["enter"], loop_state["said"] = when == "enter", now
                         a = speech_16k(text)
                         user = a / np.abs(a).max() * 1600  # the level of the author's real recordings
                 if pending or len(user) or talking:
@@ -336,3 +344,47 @@ def test_enter_interrupts_even_with_loud_speakers(monkeypatch, tmp_path, speech_
         [("quiet", "Hey Jarvis, why is the sky blue?"), ("enter", "What time is it?")], echo_peak=6400,
     )
     assert [r["route"] for r in rows] == ["chat", "time"] and cuts == 1
+
+
+def test_notes_reach_chat_but_never_a_cloud_model(tmp_path):
+    from datetime import datetime
+
+    from lumen.memory import Memory
+
+    class Said:
+        def __init__(self, fallback=None):
+            self.fallback, self.prompts = fallback, []
+
+        async def reply(self, text, image_b64=None, max_tokens=200):
+            self.prompts.append(text)
+            yield "Better not."
+
+    local, d = Said(), Deps()
+    cloud = Said(local)
+    d.brain, d.memory, d.cloud_memory = cloud, Memory(tmp_path / "m.db", "0" * 64), False
+    d.memory.add_fact("Sara is allergic to peanuts", datetime(2026, 12, 24))
+    d.client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+    run("Could Sara eat this peanut cake?", d)
+    assert not cloud.prompts and "allergic" in local.prompts[0]
+    run("Why do birds sing?", d)
+    assert cloud.prompts == ["Why do birds sing?"]
+    d.memory.close()
+
+
+@pytest.mark.slow
+def test_yes_needs_no_wake_word_and_a_reminder_speaks_up(monkeypatch, tmp_path, speech_16k):
+    from datetime import datetime
+
+    from lumen.memory import Memory
+
+    m = Memory(tmp_path / "memory.db", "0" * 64)
+    m.add_reminder(datetime(2026, 1, 1), "call my mother")
+    m.close()
+    rows, _ = _room(monkeypatch, tmp_path, speech_16k, [
+        ("quiet", "Hey Jarvis, remember that my locker code is 4512."), ("answer", "Yes."),
+    ], echo_peak=800)
+    assert [r["route"] for r in rows] == ["remember", "answer"]
+    m = Memory(tmp_path / "memory.db", "0" * 64)
+    assert m.facts() == ["my locker code is 4512"] and m.reminders() == []  # spoken, so it's done
+    m.close()
+
