@@ -32,7 +32,7 @@ These are pass/fail. A change that breaks one does not get merged.
 
 ## Commands
 
-`setup_models.py` and `bench` (groups `voice`, `voice-alt`, `vision`, `llm`) work now. `python -m lumen` and `pytest` arrive with Phase 1 ([plan](docs/superpowers/plans/2026-12-03-phase1-voice-loop.md)). Ollama must be 0.40 or newer.
+All of these work now. `bench` takes group names: `voice`, `voice-alt`, `voice-real` (your recordings), `vision`, `llm`, `llm-api` and `turns`. Slow tests need the real models: `uv run pytest -m slow`. Ollama must be 0.40 or newer and running.
 
 ```bash
 uv sync

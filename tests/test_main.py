@@ -1,6 +1,10 @@
 import asyncio
+import time
 
-from lumen.__main__ import handle
+import numpy as np
+import pytest
+
+from lumen.__main__ import handle, strip_wake
 
 
 class Deps:
@@ -119,3 +123,72 @@ def test_safe_sentences_turns_crash_into_apology():
         return [s async for s in safe_sentences(broken())]
 
     assert asyncio.run(go()) == ["First.", SORRY]
+
+
+@pytest.mark.parametrize(
+    "heard,command",
+    [
+        ("Hey Jarvis, what time is it?", "what time is it?"),
+        ("Hey, Jarvis. Remember that I parked on level three.", "Remember that I parked on level three."),
+        ("Hey Jarvis", ""),
+        ("Who is Jarvis in Iron Man?", "Who is Jarvis in Iron Man?"),
+    ],
+)
+def test_strip_wake(heard, command):
+    assert strip_wake(heard) == command
+
+
+@pytest.mark.slow
+def test_run_loop_hears_commands_after_quiet(monkeypatch, tmp_path, speech_16k):
+    """Real models, fake mic and speaker, real time: wake word, long quiet, honest latency."""
+    import lumen.__main__ as app
+
+    rng = np.random.default_rng(0)
+    played: list[float] = []
+    true_ms: list[float] = []
+
+    def pcm(text):
+        a = speech_16k(text) * 32768
+        loud = np.flatnonzero(np.abs(a) > 300)
+        return a[loud[0] : loud[-1] + 1]
+
+    def quiet(seconds):
+        return np.zeros(int(seconds * 16000))
+
+    turns = [
+        np.concatenate([quiet(2), pcm("Hey Jarvis, what time is it?")]),
+        np.concatenate([quiet(2), pcm("Hey Jarvis."), quiet(0.6), pcm("What is today's date?")]),
+    ]
+
+    class FakeAudio:
+        async def frames(self):
+            due = time.perf_counter()
+            for speech in turns:
+                n_speech = -(-len(speech) // 512)
+                x = np.concatenate([speech, quiet(4)])
+                x = np.clip(x + rng.normal(0, 40, len(x)), -32768, 32767).astype(np.int16)
+                before = len(played)
+                for i in range(len(x) // 512):
+                    due += 0.032
+                    await asyncio.sleep(max(0.0, due - time.perf_counter()))
+                    if i == n_speech:
+                        spoke_until = time.perf_counter()
+                    yield x[i * 512 : (i + 1) * 512]
+                true_ms.append((played[before] - spoke_until) * 1000 if len(played) > before else -1)
+
+        async def play(self, audio, rate):
+            played.append(time.perf_counter())
+            await asyncio.sleep(len(audio) / rate)
+
+        def stop_playback(self):
+            pass
+
+    monkeypatch.setattr(app, "LaptopAudio", FakeAudio)
+    monkeypatch.setattr(app, "TURNS_LOG", tmp_path / "turns.jsonl")
+    monkeypatch.setattr(app, "enter_pressed", lambda: False)
+    asyncio.run(app.run_loop())
+
+    rows = [json.loads(line) for line in (tmp_path / "turns.jsonl").read_text().splitlines()]
+    assert [r["route"] for r in rows] == ["time", "date"]
+    for row, real in zip(rows, true_ms):
+        assert row["first_audio_ms"] == pytest.approx(real, abs=150)

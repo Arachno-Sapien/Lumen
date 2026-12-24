@@ -17,6 +17,8 @@ uv run python -m lumen.bench llm
 
 Several of the measurements overturned choices made in docs/02 and docs/03 before anything was measured. Those docs have been updated to match. Where this plan and an older doc disagree, this plan wins.
 
+Progress on 24 December 2026: Phase 0 is done. Phase 1 is built, and its open checks are listed in [docs/06](06-roadmap-and-evaluation.md#phase-1-voice-loop-on-the-laptop). Phases 2 to 9 are planned. The research case for each phase, including the unbuilt ones, is in [docs/09](09-research-foundation.md).
+
 ## 1. What was measured
 
 | Component | Setup | Result | Target | Verdict |
@@ -34,7 +36,7 @@ Several of the measurements overturned choices made in docs/02 and docs/03 befor
 | Brain Qwen3-VL 2B Q4_K_M | Ollama 0.40.19, 4K context, q8 KV cache | 100% on GPU, +2.6 GB VRAM. First token 21 ms with a cached prefix, first sentence 287 ms, 126 tokens/s. | under 600 ms first sentence | pass |
 | Brain Qwen3-VL 4B Q4_K_M | same | 50% on GPU (rest on CPU), first sentence 2.0 s, 11.3 tokens/s | | fail |
 | Fresh image on 2B | 512 px and 1,024 px JPEG | first token about 850 ms. The image prefill is about 780 ms, and the image costs about 1,060 to 1,250 tokens at both sizes. | | pass |
-| Native tool calling | 6 test prompts | 2B picked the right tool 2 of 6 times, 4B 3 of 6 | reliable | fail |
+| Native tool calling | 6 test prompts | 2B picked the right tool 2 of 6 times in every run, 4B 2 or 3 of 6 | reliable | fail |
 | JSON-schema router on 2B | 12 test prompts | 8 of 12 right, 182 ms p50 | 90%+ | not enough alone |
 | Detector RF-DETR Nano, 384 px | OpenVINO | Intel iGPU 76 ms, CPU (2 threads) 200 ms. iGPU compile 7.7 s cold, 1.3 s from cache. | | iGPU wins |
 | DINOv2-small, 16 crops | OpenVINO | iGPU 291 ms, CPU (2 threads) 1,054 ms | | iGPU wins |
@@ -56,15 +58,17 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 ### D2. Requests are routed by rules first, then a JSON-schema LLM call, not by native tool calling
 
 - Evidence: native tool calling picked the right tool in only 2 of 6 cases on 2B (3 of 6 on 4B). The model mostly answered in text instead of calling the tool. A constrained JSON classification (Ollama's `format` with an enum of actions) got 8 of 12 right in 182 ms. Its mistakes were systematic: "where did I leave my keys" became `look`, and "what colour is this shirt" became `read_text`.
-- Decision: `router.py` runs about 15 keyword rules first ("where did I leave", "find my", "read", "remember", "in front of me" and so on). Only unmatched text goes to the JSON-schema call. Anything still unclear becomes normal chat.
+- Decision: `router.py` runs 11 keyword rules first ("where did I leave", "find my", "read", "remember", "in front of me" and so on). Only unmatched text goes to the JSON-schema call. Anything still unclear becomes normal chat.
 - Gate: Phase 1 builds a labelled set of 100 or more utterances (half of them written by someone other than the person writing the rules) and requires 90% routing accuracy on it. If the rules plus the fallback miss that, add few-shot examples to the fallback prompt before trying anything bigger.
+- Result (24 December 2026): 98.2% on the 109-utterance development set and 90.5% on a second set of 42. The rules were adjusted after seeing misses on the second set, so it no longer counts as unseen. A fresh set written by someone else is still needed. Inside the app the JSON fallback takes about 450 ms, not the 182 ms measured alone, which makes it the largest single step in a chat turn. Most of the gap comes from the GPU lowering its clock between turns ([docs/09](09-research-foundation.md#finding-2-benchmarks-miss-the-idle-gpu)). Waking it when speech starts is worth trying before Phase 2.
 - Revisit when: a future small model reaches 90% with native tools on the same set. Then delete the rules.
 
 ### D3. Speech to text is Moonshine base for English, with Whisper base as the multilingual fallback
 
 - Evidence: Whisper's encoder always processes a 30-second window. Measured times barely changed between a 1.7 s and a 6.9 s clip, so `small` costs 1.7 to 3.4 s for any short command. Moonshine handles variable-length audio. Base ran in 175 ms with the same 2.8% WER as Whisper `small` on the test clips. That's about 10 times faster at equal accuracy.
 - Rejected: Whisper `small` (too slow). Moonshine `tiny` (11.8% WER; one word wrong in every eight is too many for commands). Whisper on the GPU (it would need about 1 GB of CUDA libraries and would share the brain's VRAM, while Moonshine already meets the target on the CPU). Trimming whisper.cpp's `audio_ctx` is a known trick, but it hurts accuracy with stock models.
-- Fallback: Moonshine is English-only. For Urdu, Hindi or Arabic, the `language` setting switches to Whisper `base` int8 (0.6 to 1.05 s). That's slower, but it works. Whisper loads only when that setting asks for it.
+- Found later (24 December 2026): a long quiet stretch before speech makes Moonshine base return nothing. See docs/02. The pre-roll buffer was cut from 1.5 s to 480 ms, which took a synthetic rehearsal from 18 of 33 turns answered to 33 of 33.
+- Fallback: this Moonshine model is English-only. For Urdu, Hindi or Arabic, the `language` setting switches to Whisper `base` int8 (0.6 to 1.05 s). That's slower, but it works. Whisper loads only when that setting asks for it.
 - Revisit when: Moonshine v2 streaming models (package `moonshine-voice`) settle their Python API. They stream partial text during speech, which could remove the STT step from the latency budget almost entirely.
 
 ### D4. Text to speech is Piper by default, with Kokoro as an opt-in "natural voice"
@@ -179,6 +183,8 @@ docs/02 assumed the wake word was the main idle cost and turned it off on batter
 | Piper first sentence | 97 ms | Kokoro: 778 ms |
 | Total | about 860 ms (1,040 ms with the fallback router) | target 1.5 s. With Kokoro: about 1.54 s, so use openers (D4). |
 
+Measured in the running app on 24 December 2026 (synthetic voice, 27 turns): median 541 ms for the 16 turns the rules handled, which need no LLM, and 1,267 ms for the 9 chat turns. Chat is slower than the 1,040 ms estimate mainly because the fallback router takes about 450 ms in the app.
+
 ### Vision turn ("what's in front of me?")
 
 | Step | Measured or estimated | Notes |
@@ -199,8 +205,8 @@ End-of-speech + STT 475 ms, frame 100 to 250 ms, detector 76 ms, 16 embeddings 2
 | Resource | Estimate from measurements | Limit |
 |---|---|---|
 | VRAM | about 2.9 GB peak, including about 0.3 GB of other apps | 3.6 GB |
-| Hub RAM | Moonshine about 0.2 GB, Piper about 0.1 GB, VAD and wake word about 0.05 GB, detector + DINOv2 on OpenVINO about 0.35 GB, Python and libraries about 0.3 GB: about 1 GB | 6 GB with Ollama |
-| Ollama RAM | under 0.1 GB (weights sit in VRAM) | |
+| Hub RAM | Measured without vision models: 0.9 GB idle, 1.2 GB peak. Earlier estimate: Moonshine about 0.2 GB, Piper about 0.1 GB, VAD and wake word about 0.05 GB, detector + DINOv2 on OpenVINO about 0.35 GB, Python and libraries about 0.3 GB: about 1 GB | 6 GB with Ollama |
+| Ollama RAM | 0.8 GB measured with the 2B model loaded (24 December 2026) | |
 | Idle CPU | 0.33% | 5% |
 
 ## 4. Phases
@@ -230,7 +236,7 @@ Delivered: `pyproject.toml` (Python 3.12, uv), `scripts/setup_models.py` (downlo
 
 Left over, folded into Phase 1 task 0: pin the Moonshine and Piper model files in `setup_models.py` (Moonshine currently downloads through its package from Hugging Face), add the Ollama version check, and run `git init`.
 
-### Phase 1: voice loop on the laptop (6 to 8 days)
+### Phase 1: voice loop on the laptop (6 to 8 days, built, acceptance pending)
 
 Detailed tasks are in the [Phase 1 implementation plan](superpowers/plans/2026-12-03-phase1-voice-loop.md). In summary: config and profiles, VAD endpointing with a pre-roll buffer, Moonshine STT, the router (D2) with its labelled test set, Ollama streaming with sentence splitting, the optional OpenAI-compatible API provider with local fallback (D17), Piper TTS with a playback queue, barge-in, laptop audio devices, push-to-talk on Enter, the wake word, turn logging and startup warm-up.
 
@@ -309,9 +315,9 @@ Total: about 34 to 41 working days for Phases 1 to 7 (Phase 1 includes the API b
 
 ## 7. Sources
 
-- Whisper's fixed 30-second window and `audio_ctx`: [whisper.cpp issue #1855](https://github.hscsec.cn/ggerganov/whisper.cpp/issues/1855), [faster-whisper discussion #837](https://github.com/SYSTRAN/faster-whisper/discussions/837)
+- Whisper's fixed 30-second window and `audio_ctx`: [whisper.cpp issue #1855](https://github.com/ggml-org/whisper.cpp/issues/1855), [faster-whisper discussion #837](https://github.com/SYSTRAN/faster-whisper/discussions/837)
 - Moonshine: [models and license](https://huggingface.co/UsefulSensors/moonshine-tiny), [Moonshine v2 paper](https://arxiv.org/abs/2602.12241), [moonshine-voice on PyPI](https://pypi.org/project/moonshine-voice/0.0.48/)
 - Piper voice licensing: [lessac medium MODEL_CARD](https://huggingface.co/rhasspy/piper-voices/blob/856d185c267ad13c45e707792c8c6fbf5fac01d9/en/en_US/lessac/medium/MODEL_CARD), [Piper licensing discussion #271](https://github.com/rhasspy/piper/discussions/271), [non-commercial note](https://huggingface.co/cchiou-amba/Piper)
 - Qwen3-VL grounding format: [DeepWiki: spatial understanding](https://deepwiki.com/QwenLM/Qwen3-VL/5.2-spatial-understanding-and-2d-grounding), [Qwen3-VL technical report](https://arxiv.org/pdf/2511.21631)
 - Windows per-app GPU preference: [Microsoft DirectX blog](https://devblogs.microsoft.com/directx/navigating-the-redesigned-graphics-settings-page), [Pureinfotech guide](https://pureinfotech.com/set-default-gpu-apps-windows-11/)
-- Earlier sources for models and runtimes are listed in docs/07.
+- Papers, standards and official project pages: [docs/10](10-references.md). Practical web sources for models and runtimes: docs/07.

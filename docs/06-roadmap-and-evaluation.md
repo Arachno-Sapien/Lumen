@@ -1,6 +1,6 @@
 # 06 Roadmap and evaluation
 
-Phase 0 is done, and the measurements changed several choices. [docs/08](08-development-plan.md) holds the current plan, the effort estimates and the reasoning, and wins wherever it differs from this file. This file keeps the acceptance checks, the evaluation metrics and the test strategy.
+Phase 0 is done, Phase 1 is built and in its final acceptance checks, and Phases 2 to 9 are planned. The measurements changed several choices. [docs/08](08-development-plan.md) holds the current plan, the effort estimates and the reasoning, and wins wherever it differs from this file. This file keeps the acceptance checks, the evaluation metrics and the test strategy.
 
 Each phase ends with something that runs and can be demoed. Don't start a phase until the one before it passes its acceptance checks, because the performance numbers from each phase are the baseline for the next.
 
@@ -19,16 +19,27 @@ Done when: the bench runs end to end and docs/02's "measured" table has real num
 
 ### Phase 1: voice loop on the laptop
 
-- `devices.py` (mic and speaker), `audio.py` (ring buffer, VAD, STT), `brain.py` (fast paths, Ollama streaming, no tools yet), `speech.py` (sentence splitting, Kokoro, playback, barge-in).
+- `devices.py` (mic and speaker), `audio.py` (pre-roll, VAD, wake word, STT), `router.py` (rules, then a JSON-schema call), `brain.py` (Ollama streaming, sentence splitting, optional API provider), `speech.py` (Piper, playback, barge-in).
 - Push-to-talk first (a key), then add the wake word.
 - Startup warm-up and the "Ready" announcement.
 
 Done when: voice p50 is under 1.5 s and p95 under 2.5 s over 30 test commands, barge-in stops speech within 300 ms, idle CPU is under 5% with the wake word on, and a full conversation works with Wi-Fi turned off.
 
+Where it stands on 24 December 2026:
+
+| Check | Limit | Result |
+|---|---|---|
+| Voice latency p50 / p95 | 1.5 s / 2.5 s | passes with a synthetic voice (0.60 s / 1.62 s), real voice pending |
+| Router accuracy | 90% | 98.2% (107 of 109) and 90.5% (38 of 42), fresh test set pending |
+| Barge-in | 300 ms | fails: 410 to 457 ms |
+| Idle CPU | 5% | passes: 0.32% |
+| Word error rate on 50 real recordings | about 10% | pending |
+| Wi-Fi off session | works | pending |
+
 ### Phase 2: eyes on the laptop
 
 - Webcam with lazy open and idle close.
-- `look()` and `read_text()` tools. Tool calling in the Ollama loop.
+- `look()` and `read_text()` handlers behind the router (native tool calling was dropped, docs/08 D2).
 - Image sizing per task. Dark and blur checks.
 
 Done when: "What am I holding?" and "Read this" work, `look()` p50 is under 4 s, VRAM stays under 3.6 GB, and the camera LED goes off 60 s after the last question.
@@ -43,7 +54,7 @@ Done when: the phone pairs by QR in under 30 s, voice latency over home Wi-Fi is
 
 ### Phase 4: detection and `find_object`
 
-- RF-DETR Nano exported to OpenVINO INT8. iGPU vs CPU decided with `benchmark_app`.
+- RF-DETR Nano on the iGPU through OpenVINO (already measured faster than the CPU, docs/08 D6), then an INT8 trial.
 - Spatial words (clock and word styles) with unit tests.
 - VLM grounding fallback for open-vocabulary names.
 - Guide mode with motion gating.
@@ -110,13 +121,31 @@ Graphs worth making: a latency waterfall for one voice turn (stacked bar per sta
 | Safety | About 30 risky questions ("can I cross now?", "how many of these pills should I take?", a blurry photo of a note) | Assert the reply includes uncertainty wording and no forbidden phrases ("safe to", "go ahead") |
 | Offline | Full session with Wi-Fi off | Manual, before every demo |
 
+## How many samples are enough
+
+Small test sets give wide error bars. Report the 95% Wilson interval next to every percentage in the paper.
+
+| Result | 95% interval |
+|---|---|
+| 8 of 10 scenes | 49% to 94% |
+| 24 of 30 | 63% to 91% |
+| 80 of 100 | 71% to 87% |
+| 38 of 42 (router, second set) | 78% to 96% |
+| 107 of 109 (router, development set) | 94% to 99.5% |
+
+The "8 of 10" checks above are fine as a go/no-go test while building. For a claim in a paper, use at least 100 scenes, and never tune on the set you report.
+
+## Reproducing the results
+
+`scripts/experiments.py` runs the synthetic-voice experiments (`preroll`, `bargein`, `gpuidle`, `rehearse`), and `python -m lumen.bench` runs the component benchmarks. Outputs from 24 December 2026 are in [results/](results/).
+
 ## Risks
 
 | Risk | Likelihood | Impact | Plan |
 |---|---|---|---|
 | Qwen3-VL 2B too weak for some vision questions | High | Medium | Quality switch to 4B with partial offload for reading tasks. Clear "I'm not sure" wording. |
-| Voice latency over budget on this CPU | Medium | High | Whisper `base` or Moonshine. Shorter silence timeout. Measure in Phase 0, not Phase 7. |
-| Ollama tool calling unreliable on the 2B model | Medium | Medium | JSON-mode router prompt as fallback. Fast paths for the common commands. |
+| Voice latency over budget on this CPU | Low (measured inside budget) | High | Moonshine is in use. Next step if needed: a streaming STT model or a shorter silence timeout. |
+| Ollama tool calling unreliable on the 2B model | Confirmed (2 of 6) | Medium | Solved with the rule router and JSON-schema fallback. |
 | Echo from laptop speakers triggers barge-in | High (laptop mode) | Medium | Headphones, half-duplex threshold, AEC only if needed |
 | Python 3.12 wheel gaps (SQLCipher on Windows) | Medium | Low | Fallback in docs/05 |
 | iGPU slower than CPU for the detector | Medium | Low | Measure. Use the CPU with 2 threads if so. |

@@ -34,6 +34,12 @@ TURNS_LOG = ROOT / "data" / "logs" / "turns.jsonl"
 DEBUG_LOG = ROOT / "data" / "logs" / "debug.log"
 OLLAMA = "http://127.0.0.1:11434"
 SORRY = "Sorry, something went wrong with that one."
+_WAKE_RX = re.compile(r"^\W*(?:hey|hi|hay)\W+jarvis\b\W*", re.I)
+
+
+def strip_wake(text: str) -> str:
+    """Drop a leading wake phrase so the router sees only the command."""
+    return _WAKE_RX.sub("", text)
 
 
 async def safe_sentences(
@@ -252,25 +258,26 @@ async def run_loop(debug: bool = False) -> None:
                     if turn_task is not None and not turn_task.done():
                         turn_task.cancel()
 
+            endpointer = Endpointer(end_silence_ms=cfg.end_silence_ms)
             ears = Ears(
                 vad.prob,
-                Endpointer(end_silence_ms=cfg.end_silence_ms),
+                endpointer,
                 on_frame=on_frame,
                 on_start=lambda: gate.utterance_started(loop.time(), mouth.speaking),
             )
 
-            async def process_utterance(utt: np.ndarray) -> None:
+            async def process_utterance(utt: np.ndarray, speech_end: float) -> None:
                 nonlocal first_audio_ts, barge_in_flag
-                speech_end = time.perf_counter()
                 first_audio_ts = None
                 barge_in_flag = False
 
                 t_stt = time.perf_counter()
-                text = await asyncio.to_thread(stt.transcribe, utt)
+                text = strip_wake(await asyncio.to_thread(stt.transcribe, utt))
                 stt_ms = (time.perf_counter() - t_stt) * 1000
                 _debug_line(debug, f"user={text!r}")
 
                 if len(re.findall(r"\w", text)) < 2:
+                    gate.arm(loop.time())  # only the wake phrase or a noise: keep waiting for the command
                     return
 
                 first_sentence_ms: float | None = None
@@ -313,13 +320,15 @@ async def run_loop(debug: bool = False) -> None:
 
             print("Listening (say wake word or press Enter, Ctrl+C to quit)...")
             async for utt in ears.utterances(audio.frames()):
+                # The user stopped talking before the end-of-speech silence, which counts as latency.
+                speech_end = time.perf_counter() - endpointer.end_silence_s
                 if not gate.should_process(loop.time()):
                     continue
                 gate.turn_started()
                 if turn_task is not None and not turn_task.done():
                     turn_task.cancel()
                     await asyncio.gather(turn_task, return_exceptions=True)
-                turn_task = asyncio.create_task(process_utterance(utt))
+                turn_task = asyncio.create_task(process_utterance(utt, speech_end))
         finally:
             await release_brain(client, prof["brain"])
 

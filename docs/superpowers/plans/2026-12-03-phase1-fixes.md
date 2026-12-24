@@ -1,5 +1,7 @@
 # Phase 1 Fixes Implementation Plan
 
+> Status, 24 December 2026: all six tasks (F1 to F6) are done, in commit 47dc4e8. The rehearsal on 24 December then found and fixed further bugs, described in [docs/09](../../09-research-foundation.md#7-results-so-far).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix the problems found when Phase 1 was reviewed (3 December 2026), before the manual acceptance run (Phase 1 plan, Task 9).

@@ -2,12 +2,14 @@
 
 Lumen shares a laptop with the person using it. If it makes the fans scream, drains the battery in an hour or makes the browser stutter, nobody will leave it running, and an assistant that isn't running doesn't help anyone. This doc is the rulebook for staying light. Read it before writing code.
 
+The voice rules here are in force today. The vision, battery and phone-network rules are design rules for Phases 2 to 7 and haven't been tested in the app.
+
 ## Five principles
 
 1. The NVIDIA GPU has one tenant. Only the brain model lives in its 4 GB. Everything else runs on the CPU or the Intel iGPU. Two models fighting over VRAM is the fastest way to turn a 1 s reply into a 6 s one.
 2. Nothing runs unless it has to. The pipeline is a chain of gates, and each gate is cheaper than the one after it. Most of the time only the cheapest gate is running.
 3. Use the cheapest thing that answers. Use a regex before the LLM, the detector before the VLM, and SQLite FTS before a vector index.
-4. Stream everything. Start speaking after the first sentence and start transcribing when speech ends. Never wait for a whole result when part of it is useful.
+4. Stream everything. Start speaking after the first sentence and start transcribing the moment speech ends. Never wait for a whole result when part of it is useful.
 5. Measure, don't guess. Every stage logs its timing from day one. An optimization without a before and after number is a guess.
 
 ## Budgets for the reference laptop
@@ -31,14 +33,14 @@ This is where most of the savings come from. Each row runs only if the row above
 |---|---|---|---|
 | 0. Mic capture | 16 kHz mono Int16 into a ring buffer | almost nothing | always (while listening) |
 | 1. Silero VAD | 512-sample (32 ms) frames, 1 thread | well under 1% CPU | always |
-| 2. Wake word | openWakeWord on 80 ms frames, only while VAD says speech | about 1 to 2% of one core while speech is present | only when someone is talking nearby |
+| 2. Wake word | openWakeWord on 80 ms frames | about 3 to 4% of one core (measured) | always, for now. Running it only while the VAD hears speech is a planned saving. |
 | 3. STT | Moonshine base on the finished utterance | 175 ms burst on 4 cores (measured) | once per command |
 | 4. Fast path | regex table | microseconds | once per command |
 | 5. LLM | Ollama, GPU | about 0.5 to 2 s of GPU | commands that need thinking |
 | 6. Vision | detector, then VLM only if needed | 50 ms to 3 s | only when a tool asks |
 | 7. TTS | Piper, sentence by sentence | about 0.05 s of CPU per 1 s of speech (measured RTF 0.053) | while replying |
 
-In battery mode, gate 2 is replaced by push-to-talk, so the idle cost is gates 0 and 1 only. They could even be paused until the button is pressed.
+In the planned battery mode, gate 2 is replaced by push-to-talk, so the idle cost is gates 0 and 1 only. They could even be paused until the button is pressed.
 
 ## GPU: Ollama settings
 
@@ -56,9 +58,9 @@ Ollama 0.40 or newer is required; 0.19 refused to pull Qwen3-VL. Set these as us
 ### Context discipline
 
 - The system prompt is byte-for-byte identical on every request. Ollama (llama.cpp underneath) reuses the KV cache for a matching prefix, so the prompt isn't re-processed every turn. Never put the current time or other changing values in the system prompt. Put them in the latest user message.
-- Keep 6 turns of history, then fold older turns into a summary. Fewer tokens means faster prefill.
+- Keep 6 turns of history and drop older ones. Fewer tokens means faster prefill.
 - Never keep images in history. Store the text the model said about the image instead.
-- Cap spoken replies with `num_predict` at about 200 tokens. Set `temperature` around 0.3 for steadier tool calls.
+- Cap spoken replies with `num_predict` at about 200 tokens. `temperature` is 0.3 for chat and 0 for the router.
 - Use the `instruct` model tag so no tokens are spent on hidden reasoning.
 
 ### Image cost is fixed, so send small frames
@@ -95,8 +97,8 @@ STT and TTS almost never run at the same moment (STT finishes before the reply s
 | Setting | Value | Why |
 |---|---|---|
 | Sample format | 16 kHz, mono, Int16 | What Silero, openWakeWord and Whisper all want. No resampling inside the hub. |
-| VAD frame | 512 samples (32 ms) | Silero v5's native frame size at 16 kHz |
-| Pre-roll buffer | 1.5 s ring buffer | Keeps the start of the command that came right after the wake word |
+| VAD frame | 512 samples (32 ms) | Silero's native frame size at 16 kHz |
+| Pre-roll buffer | 480 ms ring buffer (15 frames) | Keeps the start of the command. Don't make it longer: with a 1.5 s buffer, Moonshine returned an empty transcript for 21 to 48 of 50 commands, depending on room noise. With 0.3 s of quiet or less it was 0 of 50. Speech onset uses up part of the 480 ms, so the quiet part stays near that. |
 | End-of-speech silence | 300 ms default, configurable | Shorter cuts people off. Longer adds latency directly. Older users and people with speech differences may need 600 to 800 ms. Make it a setting. |
 | Max utterance | 15 s | Bounds STT time and memory |
 
@@ -113,9 +115,9 @@ segments, info = model.transcribe(
 )
 ```
 
-TTS streaming: split the LLM's token stream into sentences on `. ! ? :` and newlines, but only after at least about 20 characters, so "Dr." doesn't become its own sentence. Synthesize sentence 1 while the LLM produces sentence 2. Prompt the model to open with a short first sentence ("Sure." or a direct answer), which gets audio out faster.
+TTS streaming: split the LLM's token stream into sentences on `.`, `!` and `?` followed by a space. The first sentence can be as short as 5 characters, so speech starts early. Later ones need at least 20, so "Dr." doesn't become its own sentence. Synthesize sentence 1 while the LLM produces sentence 2. Prompt the model to open with a short first sentence ("Sure." or a direct answer), which gets audio out faster.
 
-Barge-in: while speaking, if VAD sees speech for more than about 200 ms, stop playback, clear the TTS queue and cancel the turn task. Cancelling closes the Ollama stream, which frees the GPU right away.
+Barge-in: while speaking, if VAD sees 7 speech frames in a row (224 ms), stop playback, clear the TTS queue and cancel the turn task. Cancelling closes the Ollama stream, which frees the GPU right away. This misses the 300 ms target: speech has to ramp up before the VAD is confident, so typical detection takes about 290 to 320 ms, and stopping took 410 to 457 ms in the rehearsals. Four frames would bring typical detection to 192 ms, but could let Lumen interrupt itself through the laptop speakers. That needs a real-microphone test before it changes.
 
 ## Vision pipeline details
 
@@ -139,27 +141,31 @@ Barge-in: while speaking, if VAD sees speech for more than about 200 ms, stop pl
 
 ## Network
 
-- Mic audio is about 32 KB/s up, TTS about 48 KB/s down while speaking, and frames about 100 KB each on request. Any home Wi-Fi handles this.
+- Mic audio is about 32 KB/s up, TTS about 44 KB/s down while speaking (Piper), and frames about 50 KB each on request. Any home Wi-Fi handles this.
 - Send raw PCM rather than Opus. Opus would save bandwidth Lumen doesn't need and cost CPU on both ends.
 - Use one WebSocket per client. Don't open a new connection per request.
 
 ## Power and heat
 
-- Battery mode (docs/02) turns off the wake word, shrinks STT, shortens keep-alive and slows guide mode.
+- Battery mode (docs/02, planned for Phase 7) turns off the wake word, shortens keep-alive and slows guide mode.
 - Laptop GPUs throttle under sustained load. Short spoken answers keep GPU bursts short, which helps more than any setting.
 - Check Windows' power mode. "Best power efficiency" can cap CPU boost, which slows STT and TTS. Run the bench in each power mode and record the difference. The app can read the battery state but shouldn't change power settings by itself.
 
 ## Startup and warm-up
 
-The first inference on every runtime is slow, because of kernel compilation, cache allocation and lazy page-ins. At startup, run each voice model once on dummy input in the background: half a second of silence through STT, one word through TTS, and a one-token Ollama call with `keep_alive=-1`. Say "Ready" when done. Target: ready in under 20 s from launch, and the first real request is as fast as the hundredth.
+The first inference on every runtime is slow, because of kernel compilation, cache allocation and lazy page-ins. At startup, run each voice model once on dummy input in the background: half a second of silence through STT, one word through TTS, and an empty Ollama call that loads the model with `keep_alive=-1`. Say "Ready" when done. Target: ready in under 20 s from launch, and the first real request is as fast as the hundredth.
 
 ## Measuring
 
-`lumen/bench.py` and the runtime logger record these for each turn, one JSON line per turn in `data/logs/turns.jsonl` (timestamps in milliseconds since speech end):
+The app writes one JSON line per turn to `data/logs/turns.jsonl`:
 
 ```json
-{"turn": 42, "stt_ms": 310, "llm_first_token_ms": 520, "first_sentence_ms": 880, "tts_first_audio_ms": 1090, "tools": ["look"], "vram_mb": 2870, "rss_mb": 2140, "cpu_pct": 38.0}
+{"at": "2026-12-24T20:42:53", "stt_ms": 120.0, "route": "chat", "route_ms": 352.8, "first_sentence_ms": 907.9, "first_audio_ms": 1005.1, "barge_in": false}
 ```
+
+`stt_ms` and `route_ms` are durations. `first_sentence_ms` and `first_audio_ms` count from the moment the user stopped talking, so they include the 300 ms end-of-speech wait. (Logs made before 24 December 2026 left that wait out and read about 320 ms too low.) A turn with no spoken reply logs `null`. A crash inside a turn adds an `error` field with the exception type.
+
+`python -m lumen.bench turns` summarises the log. RAM, VRAM and CPU are sampled by `lumen/bench.py`, not per turn.
 
 Transcripts are not logged unless debug mode is on (see docs/05).
 
@@ -171,6 +177,8 @@ Transcripts are not logged unless debug mode is on (see docs/05).
 | `py-spy top --pid <pid>` | Sampling profiler. It shows where Python time goes without code changes. |
 | OpenVINO `benchmark_app -m model.xml -d GPU` vs `-d CPU` | Picking the device for the detector and DINOv2 |
 | Task Manager, Performance tab | Checking Intel iGPU vs NVIDIA engine usage |
+
+The GPU slows its clock after a few idle seconds. After a 3 s gap the router's model call took 363 ms instead of 163 ms (docs/09, Finding 2). So benchmark with realistic gaps, and treat back-to-back numbers as a best case. A planned fix is to wake the GPU with a tiny request when speech starts.
 
 Report p50 and p95, not averages. One slow outlier in five is what users notice.
 

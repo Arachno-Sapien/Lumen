@@ -1,0 +1,61 @@
+# Results, 24 December 2026
+
+Reference laptop, AC power, Ollama 0.40.21, `qwen3-vl:2b-instruct-q4_K_M`. All speech is synthetic (Piper, `en_US-lessac-medium`). What the numbers mean is explained in [docs/09, section 7](../09-research-foundation.md#7-results-so-far).
+
+- `2026-12-24-rehearsal-run1.jsonl` and `run2`: one line per turn, written by the app. The first 27 turns are single commands and the last 6 are three interruptions. In run 2, "Stop talking." correctly produced no audio, so it logs `null`. Run 1 used an earlier copy of the script with the same method.
+- Before the pre-roll fix, the same rehearsal logged 18 of 33 turns. That log wasn't kept.
+
+The output below is from the second run of each experiment. Each can be repeated with `uv run python scripts/experiments.py <name>`.
+
+## preroll
+
+```
+noise_rms=8 lead_ms=0 empty=0/50 wer=0.044
+noise_rms=8 lead_ms=160 empty=0/50 wer=0.069
+noise_rms=8 lead_ms=320 empty=0/50 wer=0.045
+noise_rms=8 lead_ms=512 empty=0/50 wer=0.036
+noise_rms=8 lead_ms=768 empty=0/50 wer=0.038
+noise_rms=8 lead_ms=1024 empty=6/50 wer=0.157
+noise_rms=8 lead_ms=1344 empty=21/50 wer=0.448
+noise_rms=80 lead_ms=0 empty=0/50 wer=0.047
+noise_rms=80 lead_ms=160 empty=0/50 wer=0.057
+noise_rms=80 lead_ms=320 empty=0/50 wer=0.049
+noise_rms=80 lead_ms=512 empty=1/50 wer=0.056
+noise_rms=80 lead_ms=768 empty=5/50 wer=0.145
+noise_rms=80 lead_ms=1024 empty=21/50 wer=0.452
+noise_rms=80 lead_ms=1344 empty=48/50 wer=0.964
+```
+
+First run, empty results only, for leads of 0, 160, 320, 512, 768, 1,024 and 1,344 ms: very quiet room 0, 0, 0, 0, 0, 5, 27. Light noise 0, 0, 0, 0, 7, 20, 44.
+
+## bargein
+
+```
+frames=3 detected=50/50 ms={'n': 50, 'p50': 160, 'p95': 320} within_300ms=47
+frames=4 detected=50/50 ms={'n': 50, 'p50': 192, 'p95': 352} within_300ms=42
+frames=5 detected=50/50 ms={'n': 50, 'p50': 224, 'p95': 384} within_300ms=39
+frames=6 detected=50/50 ms={'n': 50, 'p50': 256, 'p95': 416} within_300ms=37
+frames=7 detected=50/50 ms={'n': 50, 'p50': 288, 'p95': 544} within_300ms=28
+```
+
+First run, p50 for 3 to 7 frames: 160, 192, 224, 288 and 320 ms.
+
+## gpuidle
+
+```
+idle_s=0 router_ms={'n': 10, 'p50': 170.3, 'p95': 177.2} gpu_before=not recorded
+idle_s=1 router_ms={'n': 10, 'p50': 165.7, 'p95': 200.6} gpu_before=1890 MHz, P0
+idle_s=3 router_ms={'n': 10, 'p50': 349.8, 'p95': 360.3} gpu_before=397 MHz, P3
+```
+
+First run, p50: 172, 163 and 363 ms for gaps of 0, 1 and 3 s.
+
+## rehearse
+
+Independently timed, not from the app's log:
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| First audio p50 / p95 | 600 / 1,616 ms | 604.5 / 1,592.8 ms |
+| Interruption to silence | 414, 417, 410 ms | 454, 436, 457 ms |
+| Turns logged | 33 of 33 | 33 of 33 |

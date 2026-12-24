@@ -210,7 +210,7 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
 
 def rule_route(text: str) -> Route | None:
     """Match text against deterministic keyword rules, returning None if unmatched."""
-    clean = text.strip()
+    clean = re.sub(r"\bto-day\b", "today", text.strip(), flags=re.I)  # a Moonshine spelling
     if not clean:
         return None
     for pattern, action, extractor in _RULES:

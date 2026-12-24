@@ -1,5 +1,7 @@
 # Phase 1: Voice Loop Implementation Plan
 
+> Status, 24 December 2026: tasks 0 to 8 are built. Task 9 (acceptance with a real voice) is open. This is kept as the original plan, so some details have changed since: the pre-roll is now 480 ms, not 1.5 s. Current state: [docs/06](../../06-roadmap-and-evaluation.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A spoken conversation on the laptop's own mic and speaker. Speech is detected, transcribed by Moonshine, routed, answered by Qwen3-VL 2B and spoken by Piper, with barge-in, at under 1.5 s p50 from end of speech to first audio.

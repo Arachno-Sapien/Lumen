@@ -45,6 +45,7 @@ class Endpointer:
         self.threshold = threshold
         self.min_speech_frames = max(1, math.ceil(min_speech_ms / frame_ms))
         self.end_silence_frames = max(1, math.ceil(end_silence_ms / frame_ms))
+        self.end_silence_s = self.end_silence_frames * frame_ms / 1000
         self.max_utterance_frames = max(1, math.ceil(max_utterance_ms / frame_ms))
         self._reset()
 
@@ -213,7 +214,9 @@ class Ears:
         self,
         prob: Callable[[np.ndarray], float],
         endpointer: Endpointer,
-        preroll_frames: int = 47,
+        # 480 ms. Moonshine returns an empty transcript when speech follows more than
+        # about 0.7 s of quiet, so a longer pre-roll loses commands.
+        preroll_frames: int = 15,
         on_frame: Callable[[np.ndarray, float], None] | None = None,
         on_start: Callable[[], None] | None = None,
     ) -> None:

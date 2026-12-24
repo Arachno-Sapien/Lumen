@@ -468,13 +468,30 @@ def bench_turns() -> None:
         print("no turns log yet:", path)
         return
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    vals = [float(r["first_audio_ms"]) for r in rows if "first_audio_ms" in r]
+    vals = [float(r["first_audio_ms"]) for r in rows if r.get("first_audio_ms") is not None]
     if not vals:
         print("no first_audio_ms entries in", path)
         return
     s = stats(vals)
     barge_ins = sum(1 for r in rows if r.get("barge_in"))
     print(json.dumps({"turns": len(rows), "barge_ins": barge_ins, "first_audio_ms": s}))
+
+
+def app_hears(pcm: np.ndarray) -> np.ndarray:
+    """Cut a recording to the speech the app would transcribe: same VAD, endpointer and pre-roll."""
+    import asyncio
+    from lumen.audio import Ears, Endpointer, Vad, vad_model_path
+
+    async def frames():
+        x = np.pad(pcm, (0, -len(pcm) % 512 + 512 * 12))  # quiet tail, so the last utterance ends
+        for block in x.reshape(-1, 512):
+            yield block
+
+    async def go():
+        return [u async for u in Ears(Vad(vad_model_path()).prob, Endpointer()).utterances(frames())]
+
+    parts = asyncio.run(go())
+    return np.concatenate(parts) if parts else np.zeros(512, dtype=np.float32)
 
 
 def bench_voice_real() -> None:
@@ -496,7 +513,7 @@ def bench_voice_real() -> None:
             continue
         with wave.open(str(wav_path), "rb") as wf:
             pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
-        clips.append((text, pcm.astype(np.float32) / 32768.0))
+        clips.append((text, app_hears(pcm)))
 
     if not clips:
         print(f"skip voice-real: no WAV files in {voice_dir}. Run `uv run python scripts/record_testset.py` first.")

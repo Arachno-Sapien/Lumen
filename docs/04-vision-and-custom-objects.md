@@ -1,5 +1,7 @@
 # 04 Vision and custom objects
 
+Status: designed, not built. The three models have been benchmarked on the reference laptop, and those numbers are marked "measured" below. Nothing here runs in the app yet, and no accuracy has been measured. Phases 2, 4, 5 and 8 build it ([docs/08](08-development-plan.md#4-phases)). The theory behind these choices is in [docs/09](09-research-foundation.md).
+
 ## Three tiers, cheapest first
 
 | Tier | What | Model | Device | Cost per call | Used for |
@@ -16,19 +18,30 @@ COCO (the dataset behind most small detectors) includes cup, bottle, cell phone,
 
 A box is useless to someone who can't see the screen. `vision.py` turns each box into words with a few lines of arithmetic. No model is needed.
 
-Horizontal position comes from the box centre `cx` as a fraction of frame width. Distance comes from box area as a fraction of frame area.
+Horizontal position comes from the box centre `cx` as a fraction of frame width, converted to a real angle using the camera's horizontal field of view `HFOV`:
+
+```
+angle = atan((2*cx - 1) * tan(HFOV / 2))     # degrees, negative is left
+hour  = 12 + angle / 30                      # each clock hour is 30 degrees
+```
+
+An earlier version of this doc mapped the frame edges straight to 9 and 3 o'clock. That's wrong: it assumes the camera sees 180 degrees. A camera with a 70 degree field of view only reaches 35 degrees to each side, which is about 11 to 1 o'clock. The old rule would have sent a user reaching for something at 35 degrees out to 90 degrees.
+
+One camera frame therefore only spans two or three clock positions. For finer detail, use words such as "slightly right", or have the user turn until the object is at 12 o'clock.
+
+Distance comes from box area as a fraction of frame area. This is only a rough cue, because a large object far away fills the same area as a small one nearby. When the object's real size is known (a taught object, or a class with a typical size), a pinhole estimate is better: `distance = focal_length_px * real_height / box_height_px`.
 
 | Measure | Rule | Words |
 |---|---|---|
-| Direction (clock style) | `cx` 0.0 to 1.0 mapped to 9 o'clock through 3 o'clock (0.0 is 9, 0.5 is 12, 1.0 is 3) | "at 2 o'clock" |
+| Direction (clock style) | `hour` above, rounded. With a 70 degree camera: 11, 12 or 1. | "at 1 o'clock" |
 | Direction (word style) | `cx < 0.33` left, `> 0.67` right, else ahead | "on your left" |
 | Height | `cy < 0.33` "high up", `> 0.67` "low down" | "low down" |
 | Distance | area over 25%: "very close, within reach"; 5 to 25%: "close"; under 5%: "further away" | "close" |
 | Anchor | nearest other detected box, if any | "next to the cup" |
 
-Example output: "Your keys are at 2 o'clock, close, next to the laptop."
+Example output: "Your keys are at 1 o'clock, close, next to the laptop."
 
-The thresholds depend on the camera's field of view, which differs between a laptop webcam and a phone's main camera. Keep them in the profile so they can be calibrated, and test them with real users. These rules are pure functions, so they're the first thing to unit test.
+The field of view differs between a laptop webcam and a phone's main camera, and between portrait and landscape. Keep `HFOV` and the distance thresholds in the profile so they can be calibrated, and test them with real users. These rules are pure functions, so they're the first thing to unit test.
 
 ## Using the VLM well
 
@@ -55,7 +68,7 @@ This is how Lumen learns "my keys" in about 5 seconds, with no GPU training and 
 5. Embed each remaining crop with DINOv2 at 224 px. L2-normalize it and store it as float16 (384 values, 768 bytes) in `object_vectors`.
 6. Lumen: "Got it. I'll remember your insulin pen." If fewer than 8 good crops survived, ask the user to try again in better light.
 
-By default the crops are not saved, only the vectors. The vectors can't be turned back into the photo. Users can opt in to keeping crops for stage B.
+By default the crops are not saved, only the vectors. A vector holds far less than the photo, but it isn't anonymous: published work has reconstructed recognisable approximations of images from deep features ([docs/10](10-references.md), refs 29 and 30). So the vectors get the same protection as the rest of the memory database. Users can opt in to keeping crops for stage B.
 
 ### Finding a taught object
 

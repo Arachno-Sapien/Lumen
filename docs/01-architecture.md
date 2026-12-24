@@ -1,5 +1,7 @@
 # 01 Architecture
 
+This describes the whole design. Phase 1 (laptop voice loop) is built. The server, phone client, vision and memory parts are planned, and the Status column below says which is which.
+
 ## The short version
 
 One Python process runs on the laptop. This is the "hub". Clients are the laptop's own mic, speaker and camera, or a phone's browser. They only capture and play media. All the thinking happens in the hub.
@@ -35,24 +37,24 @@ Ollama runs as its own background service, which it does by default on Windows. 
 
 ## Components
 
-| Module | Job | Runs on | Loaded |
-|---|---|---|---|
-| `server.py` | FastAPI app, WebSocket endpoint, serves the phone page, pairing | CPU | at start |
-| `devices.py` | Laptop mic, speaker and webcam adapters | CPU | at start in laptop mode |
-| `config.py` | `config.toml` loading, hardware profiles | CPU | at start |
-| `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) |
-| `router.py` | Keyword rules, then a JSON-schema LLM call for anything the rules miss (docs/08 D2) | CPU, GPU for the fallback | at start |
-| `brain.py` | Ollama streaming chat, sentence splitting, conversation history | NVIDIA GPU via Ollama | Ollama model warmed at start |
-| `vision.py` | Frame requests, detector, DINOv2 embeddings, spatial words | Intel iGPU via OpenVINO | compiled in the background after start, unloaded after 5 min idle |
-| `speech.py` | Piper TTS (Kokoro optional), playback queue, barge-in | CPU | at start |
-| `memory.py` | Facts, reminders, taught objects, FTS5 search | disk | at start (SQLite is cheap) |
-| `bench.py` | Per-stage timing and resource sampling | CPU | only when run |
+| Module | Job | Runs on | Loaded | Status |
+|---|---|---|---|---|
+| `server.py` | FastAPI app, WebSocket endpoint, serves the phone page, pairing | CPU | at start | planned, Phase 3 |
+| `devices.py` | Laptop mic, speaker and webcam adapters | CPU | at start in laptop mode | mic and speaker built, webcam in Phase 2 |
+| `config.py` | `config.toml` loading, hardware profiles | CPU | at start | built |
+| `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) | built |
+| `router.py` | Keyword rules, then a JSON-schema LLM call for anything the rules miss (docs/08 D2) | CPU, GPU for the fallback | at start | built |
+| `brain.py` | Ollama streaming chat, optional API provider, sentence splitting, conversation history | NVIDIA GPU via Ollama | Ollama model warmed at start | built |
+| `vision.py` | Frame requests, detector, DINOv2 embeddings, spatial words | Intel iGPU via OpenVINO | compiled in the background after start, unloaded after 5 min idle | planned, Phases 2, 4 and 5 |
+| `speech.py` | Piper TTS (Kokoro optional), playback queue, barge-in | CPU | at start | built, Kokoro option in Phase 7 |
+| `memory.py` | Facts, reminders, taught objects, FTS5 search | disk | at start (SQLite is cheap) | planned, Phase 6 |
+| `bench.py` | Per-stage timing and resource sampling | CPU | only when run | built |
 
 ## Process and thread model
 
 The hub is a single asyncio event loop. That keeps it small and easy to reason about. The loop itself does no heavy work. It moves bytes and makes decisions.
 
-Heavy model calls (STT, TTS, detector, embeddings) go to a `ThreadPoolExecutor` with 3 workers. CTranslate2, ONNX Runtime and OpenVINO all release the GIL while they compute, so threads give real parallelism and you avoid the cost of copying audio and frames between processes. The Ollama call is plain async HTTP streaming, so it doesn't need a thread.
+Heavy model calls (STT and TTS now, the detector and embeddings later) run in worker threads through `asyncio.to_thread`. VAD and the wake word are cheap enough (under 3 ms) to run in the loop itself. CTranslate2, ONNX Runtime and OpenVINO all release the GIL while they compute, so threads give real parallelism and you avoid the cost of copying audio and frames between processes. The Ollama call is plain async HTTP streaming, so it doesn't need a thread.
 
 There are three reasons not to use multiprocessing or microservices here. Each extra process would load its own copy of the runtime libraries (hundreds of MB each). Every frame would get serialized on the way across. And a single student-built app doesn't need the fault isolation.
 
@@ -91,7 +93,7 @@ sequenceDiagram
     B->>S: clear queue, stop playback
 ```
 
-Two details matter most for speed. Speech starts after the first sentence instead of the full reply. And the pre-roll buffer keeps the last 1.5 s of audio, so the first word after the wake word isn't cut off.
+Two details matter most for speed. Speech starts after the first sentence instead of the full reply. And the pre-roll buffer keeps the last 480 ms of audio, so the first word isn't cut off. The wake phrase is removed from the transcript before routing.
 
 ## A vision question
 
@@ -109,11 +111,13 @@ Guide mode is the exception. It's a continuous "tell me when you see my keys" mo
 
 ### Fast paths first
 
-Before calling the LLM, `brain.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause listening, volume, repeat that, time and date, and battery. These answer in about 10 ms and never touch the GPU. Keep this table short. It exists to skip the LLM for the most common commands, not to replace it.
+Before calling the LLM, `router.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause and resume listening, time and date. (Volume, "repeat that" and battery level are possible additions, not built.) Matching takes well under 1 ms and never touches the GPU. Keep this table short. It exists to skip the LLM for the most common commands, not to replace it.
 
 ### Router, not native tool calling
 
-Measured on this laptop, Qwen3-VL 2B picked the right tool through Ollama's native tool calling in only 2 of 6 cases. It usually answered in text instead of calling a tool (docs/08 D2). So `router.py` decides instead. About 15 keyword rules handle the common phrasings ("where did I leave my", "read", "remember that", "in front of me"). Anything they miss goes to one short JSON-schema call on the same model (`format` with an enum of actions, 182 ms measured). Whatever is still unclear becomes normal chat. The router has to reach 90% accuracy on a 100-utterance labelled set before Phase 1 is done.
+Measured on this laptop, Qwen3-VL 2B picked the right tool through Ollama's native tool calling in only 2 of 6 cases. It usually answered in text instead of calling a tool (docs/08 D2). So `router.py` decides instead. Eleven rules handle the common phrasings ("where did I leave my", "read", "remember that", "in front of me"). Anything they miss goes to one short JSON-schema call on the same model (`format` with an enum of actions, 182 ms measured alone, about 450 ms inside the running app). Whatever is still unclear becomes normal chat. The router has to reach 90% accuracy before Phase 1 is done. It scores 98.2% on its 109-utterance development set and 90.5% on a second set of 42 (docs/09 section 7 explains why the second figure needs a fresh test set).
+
+The router already recognises `look`, `read_text`, `find_object` and `remember`, but their handlers aren't built: Lumen currently answers "I can't use the camera yet" or "I can't remember things yet". The costs below are estimates.
 
 | Action | What it does | Cost |
 |---|---|---|
@@ -140,7 +144,7 @@ With `openai` selected, local Ollama stays loaded as the fallback. A failed or s
 
 ### Prompt and history
 
-The system prompt is fixed text of about 300 tokens. It never changes between turns, which lets Ollama reuse the cached prefix (see docs/03). History keeps the last 6 turns in full. Older turns get folded into a running summary, or are dropped when the model is idle. Images are never kept in history; only the text answer about them is.
+The system prompt is fixed text of about 170 tokens. It never changes between turns, which lets Ollama reuse the cached prefix (see docs/03). History keeps the last 6 turns in full and drops older ones. (Folding them into a summary is an option if users miss the lost context.) Images are never kept in history; only the text answer about them is.
 
 Spoken replies are capped with `num_predict` (about 200 tokens), and the system prompt asks for short answers. People don't want a 400-word spoken essay anyway.
 
@@ -148,15 +152,17 @@ Spoken replies are capped with `num_predict` (about 200 tokens), and the system 
 
 ### Laptop mode
 
-`devices.py` uses `sounddevice` for mic input and speaker output, at 16 kHz mono in, and mono out at the voice's own rate (22,050 Hz for the Piper lessac voice, 24,000 Hz for Kokoro). It uses OpenCV for the webcam. The webcam opens on the first frame request and closes after 60 s with no requests. Opening a webcam on Windows takes 0.5 to 1 s, which is acceptable once per vision session. It also means the camera LED is off when nobody is using it.
+`devices.py` uses `sounddevice` for mic input and speaker output, at 16 kHz mono in, and mono out at the voice's own rate (22,050 Hz for the Piper lessac voice, 24,000 Hz for Kokoro). From Phase 2 it uses OpenCV for the webcam. The webcam opens on the first frame request and closes after 60 s with no requests. Opening a webcam on Windows takes 0.5 to 1 s, which is acceptable once per vision session. It also means the camera LED is off when nobody is using it.
 
 Laptop speakers feed straight back into the laptop mic. Options, from cheapest up:
 
 1. Headphones. This fully solves it.
-2. Half-duplex: while TTS is playing, raise the VAD threshold so only loud, close speech counts as barge-in.
+2. Half-duplex: while TTS is playing, raise the VAD threshold so only loud, close speech counts as barge-in. This is what the code does now: 7 frames in a row at 0.8 or higher, against 5 frames at 0.5 for normal speech. Utterances that start while Lumen is speaking are otherwise ignored as echo.
 3. An echo canceller such as `speexdsp` (AEC). Add it only if 1 and 2 don't work for your users.
 
 ### Phone mode
+
+Planned for Phase 3.
 
 The hub serves a static page from `web/` (plain HTML and JS, no framework). The phone opens it over HTTPS, because browsers only allow camera and mic access in a secure context.
 
@@ -189,7 +195,7 @@ Bandwidth: mic audio is 32 KB/s up. TTS is about 44 KB/s down while speaking. Fr
 
 ## Memory
 
-All of this is SQLite (stdlib `sqlite3`) in `data/memory.db`, with WAL mode on.
+Planned for Phase 6. All of this is SQLite (stdlib `sqlite3`) in `data/memory.db`, with WAL mode on.
 
 | Table | Columns |
 |---|---|
@@ -201,7 +207,9 @@ All of this is SQLite (stdlib `sqlite3`) in `data/memory.db`, with WAL mode on.
 
 `recall` starts with FTS5 keyword search, which comes free in SQLite. Only add a text embedding model if keyword search measurably misses things people ask for. That keeps one more model out of RAM.
 
-## Planned folder layout
+## Folder layout
+
+`server.py`, `vision.py`, `memory.py`, `web/` and `train_detector.py` don't exist yet.
 
 ```
 GenAI/
@@ -222,7 +230,10 @@ GenAI/
     bench.py        stage timings + resource sampling
   web/              index.html, app.js, mic-worklet.js, play-worklet.js
   scripts/
-    setup_models.py download + hash-check models, export ONNX/OpenVINO
+    setup_models.py     download + hash-check models
+    export_vision.py    export RF-DETR and DINOv2 to ONNX
+    record_testset.py   record your own voice commands for the WER test
+    experiments.py      the synthetic-voice experiments behind docs/02 and docs/09
     train_detector.py   Stage B fine-tuning (optional)
   tests/
   data/             gitignored: memory.db, objects/, logs/
@@ -235,12 +246,12 @@ That's about ten source files. Resist splitting further until a file passes roug
 `config.toml` holds only values that differ between machines or users:
 
 ```toml
-profile = "laptop-4gb"        # see docs/02
-language = "en"               # fixed language skips Whisper's detection step
+profile = "laptop-4gb"        # "laptop-4gb" | "cpu" (docs/02)
+language = "en"               # "en" uses Moonshine; other codes use Whisper base
 wake_word = true              # false = push-to-talk only
-voice = "af_heart"            # Kokoro voice id
-direction_style = "clock"     # "clock" or "words"
-bind = "tailscale"            # "localhost" | "lan" | "tailscale"
+end_silence_ms = 300          # silence before an utterance ends
+direction_style = "clock"     # "clock" | "words" (used from Phase 4)
+bind = "localhost"            # "localhost" | "lan" | "tailscale" (used from Phase 3)
 
 # Optional API brain (docs/08 D17). Leave provider = "ollama" to stay fully offline.
 provider = "ollama"           # "ollama" | "openai"
@@ -251,4 +262,4 @@ cloud_images = false          # send camera frames to the API provider
 cloud_memory = false          # send stored facts to the API provider (Phase 6)
 ```
 
-Everything else (thread counts, timeouts, model tags) comes from the profile table in docs/02, which is in code.
+These are the defaults. An unknown key stops the app at startup, so a typo or a pasted API key is caught. Everything else (thread counts, timeouts, model tags) comes from the profile table in docs/02, which is in code.

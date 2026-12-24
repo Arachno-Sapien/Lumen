@@ -1,0 +1,196 @@
+"""Synthetic-voice experiments behind the numbers in docs/02 and docs/09.
+
+    uv run python scripts/experiments.py preroll             # empty transcripts vs quiet before speech
+    uv run python scripts/experiments.py bargein             # time to detect an interruption
+    uv run python scripts/experiments.py gpuidle             # router latency vs idle time before it (needs Ollama)
+    uv run python scripts/experiments.py rehearse OUT.jsonl  # 33 turns through the real loop (needs Ollama, ~2.5 min)
+
+Piper speaks the prompts, so these measure the pipeline, not real-microphone accuracy.
+"""
+import asyncio
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+
+import lumen.__main__ as app  # first: sets the thread environment variables
+
+import numpy as np
+from record_testset import DEFAULT_PROMPTS
+from scipy.signal import resample_poly
+
+from lumen.audio import Stt, Vad, vad_model_path
+from lumen.bench import stats, wer
+from lumen.speech import piper_voice
+
+FRAME = 512
+rng = np.random.default_rng(0)
+
+
+def make_speaker():
+    synth, _ = piper_voice(app.MODELS / "en_US-lessac-medium.onnx", 3)
+
+    def say(text: str) -> np.ndarray:
+        """16 kHz speech with the silence at both ends trimmed off."""
+        a = resample_poly(synth(text).astype(np.float32), 320, 441)
+        loud = np.flatnonzero(np.abs(a) > 300)
+        return a[loud[0] : loud[-1] + 1]
+
+    return say
+
+
+def to_frames(a: np.ndarray, noise_rms: float) -> np.ndarray:
+    a = np.pad(a, (0, -len(a) % FRAME))
+    return np.clip(a + rng.normal(0, noise_rms, len(a)), -32768, 32767).astype(np.int16).reshape(-1, FRAME)
+
+
+def preroll() -> None:
+    say, stt = make_speaker(), Stt(app.MODELS / "moonshine-base", 4)
+    clips = {t: say(t) for t in DEFAULT_PROMPTS}
+    for noise in (8, 80):
+        for lead in (0, 5, 10, 16, 24, 32, 42):
+            heard = {t: stt.transcribe(to_frames(np.concatenate([np.zeros(lead * FRAME), a, np.zeros(10 * FRAME)]), noise).ravel().astype(np.float32) / 32768) for t, a in clips.items()}
+            empty = sum(len(h) < 2 for h in heard.values())
+            print(f"noise_rms={noise} lead_ms={lead * 32} empty={empty}/{len(clips)} wer={np.mean([wer(t, h) for t, h in heard.items()]):.3f}", flush=True)
+
+
+def bargein() -> None:
+    say, vad = make_speaker(), Vad(vad_model_path(), 1)
+    first = {n: [] for n in (3, 4, 5, 6, 7)}
+    for t in DEFAULT_PROMPTS:
+        vad.reset()
+        streak, seen = 0, set()
+        for i, f in enumerate(to_frames(np.concatenate([np.zeros(32 * FRAME), say(t)]), 20)):
+            streak = streak + 1 if vad.prob(f) >= 0.8 else 0
+            for n in first:
+                if streak >= n and n not in seen:
+                    seen.add(n)
+                    first[n].append((i + 1 - 32) * 32)
+    for n, v in first.items():
+        print(f"frames={n} detected={len(v)}/{len(DEFAULT_PROMPTS)} ms={stats(v)} within_300ms={sum(x <= 300 for x in v)}")
+
+
+def gpuidle() -> None:
+    import subprocess
+
+    import httpx
+
+    from lumen.config import PROFILES
+    from lumen.router import llm_route
+
+    asks = ["Is the door open?", "How do birds fly?", "Which shirt is darker?", "Tell me about Mars.", "Is this banana ripe?",
+            "Who wrote Hamlet?", "How far is the moon?", "Is the heater on?", "Name a good fruit.", "Why do we sleep?"]
+    clock = ["nvidia-smi", "--query-gpu=clocks.sm,pstate", "--format=csv,noheader"]
+
+    async def go():
+        async with httpx.AsyncClient(base_url=app.OLLAMA, timeout=120) as c:
+            await llm_route("Warm up.", c, PROFILES["laptop-4gb"]["brain"])
+            for gap in (0, 1, 3):
+                times, state = [], "not recorded"
+                for q in asks:
+                    await asyncio.sleep(gap)
+                    if gap:  # reading the clock takes time itself, so skip it for back-to-back calls
+                        state = subprocess.run(clock, capture_output=True, text=True).stdout.strip()
+                    t0 = time.perf_counter()
+                    await llm_route(q, c, PROFILES["laptop-4gb"]["brain"])
+                    times.append((time.perf_counter() - t0) * 1000)
+                print(f"idle_s={gap} router_ms={stats(times)} gpu_before={state}")
+
+    asyncio.run(go())
+
+
+def rehearse(out: Path) -> None:
+    """Run the real loop with a fake mic and speaker, in real time, timing it independently."""
+    out.unlink(missing_ok=True)
+    say = make_speaker()
+    cmds = [p for p in DEFAULT_PROMPTS if p not in ("Pause listening.", "Resume listening.")]
+    cmds = cmds[:15] + cmds[-12:]
+    interrupted = ["Give me one tip for staying focused while studying.", "Why is the sky blue?", "How do I boil a soft egg?"]
+    clips = {t: to_frames(say(t), 0) for t in {*cmds, *interrupted, "What time is it?"}}
+    enter = False
+    started = stopped = None
+    ended, playing, full_length = 0.0, False, False
+    first_audio, barge = [], []
+
+    def enter_pressed() -> bool:
+        nonlocal enter
+        was, enter = enter, False
+        return was
+
+    class FakeAudio:
+        async def frames(self):
+            nonlocal enter, started, stopped, full_length
+            due = time.perf_counter()
+
+            async def tick(block):
+                nonlocal due
+                due += FRAME / 16000
+                await asyncio.sleep(max(0.0, due - time.perf_counter()))
+                return block
+
+            async def quiet(until, limit):
+                end = time.perf_counter() + limit
+                while time.perf_counter() < end and not until():
+                    yield await tick(rng.normal(0, 8, FRAME).astype(np.int16))
+
+            def settled():
+                return not playing and time.perf_counter() - ended > 1.0
+
+            async for b in quiet(lambda: False, 1.0):
+                yield b
+            for text in cmds:
+                enter, started = True, None
+                for b in clips[text]:
+                    yield await tick(b)
+                spoke = time.perf_counter()
+                async for b in quiet(lambda: started, 8):
+                    yield b
+                first_audio.append((started - spoke) * 1000 if started else None)
+                async for b in quiet(settled, 25):
+                    yield b
+            full_length = True
+            for text in interrupted:
+                enter, started = True, None
+                for b in clips[text]:
+                    yield await tick(b)
+                async for b in quiet(lambda: started, 8):
+                    yield b
+                async for b in quiet(lambda: False, 0.5):
+                    yield b
+                started = stopped = None
+                onset = time.perf_counter()
+                for b in clips["What time is it?"]:
+                    yield await tick(b)
+                async for b in quiet(lambda: started, 8):
+                    yield b
+                barge.append((stopped - onset) * 1000 if stopped else None)
+                async for b in quiet(settled, 25):
+                    yield b
+
+        async def play(self, pcm, rate):
+            nonlocal started, playing, ended
+            started, playing = started or time.perf_counter(), True
+            try:
+                await asyncio.sleep(len(pcm) / rate if full_length else min(0.3, len(pcm) / rate))
+            finally:
+                playing, ended = False, time.perf_counter()
+
+        def stop_playback(self):
+            nonlocal stopped
+            stopped = stopped or time.perf_counter()
+
+    app.LaptopAudio, app.enter_pressed, app.TURNS_LOG = FakeAudio, enter_pressed, out
+    asyncio.run(app.run_loop())
+    heard = [x for x in first_audio if x is not None]
+    print(f"answered={len(heard)}/{len(cmds)} first_audio_ms={stats(heard)} barge_in_stop_ms={[x and round(x) for x in barge]} logged_turns={len(out.read_text().splitlines())}/{len(cmds) + 2 * len(interrupted)}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["rehearse"] and len(sys.argv) == 3:
+        rehearse(Path(sys.argv[2]))
+    elif sys.argv[1:] in (["preroll"], ["bargein"], ["gpuidle"]):
+        {"preroll": preroll, "bargein": bargein, "gpuidle": gpuidle}[sys.argv[1]]()
+    else:
+        sys.exit(__doc__)

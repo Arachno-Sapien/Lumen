@@ -2,7 +2,7 @@
 
 Every model here was picked for one machine first: an RTX 3050 Ti with 4 GB of VRAM, an i7-11800H and 24 GB of RAM. The rule that drives the whole table: the NVIDIA GPU holds exactly one model, the brain. Everything else runs on the CPU or the Intel iGPU.
 
-The numbers below were measured on that laptop on 3 December 2026 with `lumen/bench.py`. The reasoning behind each choice, and what was rejected, is in [docs/08](08-development-plan.md).
+The numbers below were measured on that laptop on 3 December 2026 with `lumen/bench.py`, and repeat runs on 6 and 24 December showed no regressions. The detector and embedding models have been benchmarked but aren't connected to the app yet. The reasoning behind each choice, and what was rejected, is in [docs/08](08-development-plan.md).
 
 ## Model choices
 
@@ -12,14 +12,14 @@ The numbers below were measured on that laptop on 3 December 2026 with `lumen/be
 | Speech to text (English) | Moonshine base | ONNX Runtime, CPU, 4 threads | about 250 MB | 175 ms per command, WER 2.8% (synthetic speech) | about 0.2 GB RAM | MIT |
 | Speech to text (other languages) | faster-whisper `base`, int8 | CTranslate2, CPU, 4 threads | about 150 MB | 0.6 to 1.05 s, WER 5.6% | about 0.2 GB | MIT |
 | Voice activity | Silero VAD v6 (file bundled with faster-whisper) | ONNX Runtime, CPU, 1 thread | 2 MB | 0.2 ms per 32 ms frame | under 50 MB | MIT |
-| Wake word | openWakeWord 0.4, custom "hey lumen" model (Phase 7) | ONNX Runtime, CPU, 1 thread | a few MB | 3 ms per 80 ms frame | under 100 MB | Apache 2.0 code. The bundled pre-trained models are CC BY-NC-SA 4.0. |
+| Wake word | openWakeWord 0.4, bundled "hey jarvis" model for now, custom "hey lumen" model in Phase 7 | ONNX Runtime, CPU, 1 thread | a few MB | 2.5 to 3 ms per 80 ms frame | under 100 MB | Apache 2.0 code. The bundled pre-trained models are CC BY-NC-SA 4.0. |
 | Text to speech | Piper, `en_US-lessac-medium` voice | ONNX Runtime, CPU, 3 threads | 60 MB | first sentence 97 ms, RTF 0.053 | about 0.1 GB | Code GPL-3.0. Voice trained on Blizzard 2013 data: non-commercial use only. |
 | Text to speech (optional natural voice) | Kokoro-82M int8 | ONNX Runtime, CPU, 3 threads | 88 MB | first sentence 778 ms, RTF 0.44 | about 0.35 GB | Apache 2.0 |
 | Object detector | RF-DETR Nano (384 px) | OpenVINO, Intel iGPU | 100 MB | 76 ms (CPU: 200 ms) | about 0.2 GB | Apache 2.0 |
 | Object embeddings (teach mode) | DINOv2 ViT-S/14, 384-d | OpenVINO, Intel iGPU | 84 MB | 16 crops in 291 ms (CPU: 1,054 ms) | about 0.15 GB | Apache 2.0 |
 | OCR fallback | RapidOCR (PaddleOCR models on ONNX) | ONNX Runtime, CPU | about 15 MB | not measured yet | est. 200 MB | Apache 2.0 |
 
-Measured totals: about 2.9 GB of VRAM at peak, including about 0.3 GB that other apps were using. The hub process is estimated at about 1 GB of RAM. Both are well under the limits in AGENTS.md.
+Measured totals: about 2.9 GB of VRAM at peak, including about 0.3 GB that other apps were using. The running app uses 0.9 GB of RAM idle and peaked at 1.2 GB over 33 turns, without the vision models. Both are well under the limits in AGENTS.md.
 
 ## Why these and not the obvious alternatives
 
@@ -42,7 +42,9 @@ Native tool calling on 2B was unreliable (2 of 6 right), so a router handles act
 
 Whisper's encoder always processes 30 seconds of audio, however short the command. Measured, Whisper `small` took 1.7 to 3.4 s for every command, about the same for a 1.7 s clip and a 6.9 s clip. Moonshine processes only the audio it's given. Base matched Whisper `small`'s accuracy on the test clips (2.8% WER) at 175 ms.
 
-Moonshine is English-only. For Urdu, Hindi, Arabic and other languages, setting `language` in `config.toml` switches to Whisper `base`. That's slower but still usable.
+One weakness showed up in Phase 1. When a clip starts with a long quiet stretch, Moonshine base returns an empty transcript: over two runs, 21 to 27 of 50 commands with 1.3 s of near-silence first, and 44 to 48 of 50 with light background noise. With 0.3 s or less it was 0 of 50, and at 0.5 s at most 1 of 50. The Moonshine paper says the models are trained on variable-length speech without zero-padding ([docs/10](10-references.md), ref 2), which would explain it, though we haven't tested that explanation. The app keeps 480 ms before speech for this reason.
+
+This Moonshine model is English-only. For Urdu, Hindi, Arabic and other languages, setting `language` in `config.toml` switches to Whisper `base`. That's slower but still usable.
 
 | Alternative | Measured or known result |
 |---|---|
@@ -79,7 +81,7 @@ DINOv2 features are very good at telling one specific object from a similar one,
 
 ## Hardware profiles
 
-The profile in `config.toml` picks a row. Profiles live in code as one dict, not as separate files.
+The profile in `config.toml` picks a row. Profiles live in code as one dict, not as separate files. Only `laptop-4gb` and `cpu` exist in the code today, and only `laptop-4gb` has been tested. The two larger rows are recommendations for whoever has that hardware.
 
 | Profile | For | Brain | STT | TTS | Detector + embeddings | Ollama `keep_alive` |
 |---|---|---|---|---|---|---|
@@ -90,7 +92,7 @@ The profile in `config.toml` picks a row. Profiles live in code as one dict, not
 
 ### Battery modifier
 
-When `psutil.sensors_battery()` reports the laptop is unplugged, these changes apply on top of the profile. The wake word rule is a hypothesis: idle listening measured only 0.33% CPU with the wake word on (0.04% without). Phase 7 measures real battery drain before this rule is kept (docs/08 D15).
+Planned for Phase 7, not built. When `psutil.sensors_battery()` reports the laptop is unplugged, these changes would apply on top of the profile. The wake word rule is a hypothesis: idle listening measured only 0.33% CPU with the wake word on (0.04% without). Phase 7 measures real battery drain before this rule is kept (docs/08 D15).
 
 | Setting | On AC | On battery |
 |---|---|---|
@@ -101,22 +103,23 @@ When `psutil.sensors_battery()` reports the laptop is unplugged, these changes a
 
 ## Measured numbers
 
-From `data/logs/bench.jsonl`, 3 December 2026, on AC power, with normal background apps running. The STT accuracy figures come from synthetic speech. Phase 1 adds real-microphone numbers.
+Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, with normal background apps running. The end-to-end, barge-in, idle CPU and RAM rows are from the running app on 24 December (raw logs in [results/](results/), reproduce with `scripts/experiments.py`). All speech is synthetic. Real-microphone numbers are the last open item in Phase 1.
 
 | Stage | Target | Measured p50 | Measured p95 | Notes |
 |---|---|---|---|---|
 | VAD end-of-speech decision | 300 ms (silence timeout) | setting | | |
 | STT, Moonshine base, short command | under 350 ms | 175 ms | 186 ms | WER 2.8% (synthetic) |
-| Router, rules | about 0 ms | | | JSON fallback: 182 ms p50 |
+| Router, rules | about 0 ms | under 1 ms | | JSON fallback: 182 ms p50 measured alone, about 450 ms median inside the running app |
 | LLM first token, text, cached prefix | under 300 ms | 21 ms | 22 ms | first ever load: 33.7 s, normal reload 3.3 s |
 | LLM first sentence complete | under 600 ms | 287 ms | 290 ms | 126 tokens/s |
 | TTS first sentence audio, Piper | under 250 ms | 97 ms | 107 ms | Kokoro: 778 ms |
-| End-to-end voice (stop talking to first audio) | under 1.5 s | about 860 ms (sum of stages) | | measure for real in Phase 1 |
+| End-to-end voice (stop talking to first audio) | under 1.5 s | 600 and 605 ms | 1,616 and 1,593 ms | 24 December 2026, two runs of 27 synthetic commands through the real loop, including the 300 ms silence. Chat replies alone: about 1.0 to 1.7 s. Real mic still to do |
+| Barge-in, start of speech to silence | under 300 ms | 414 and 454 ms | | synthetic, two runs of 3 interruptions (410 to 457 ms). Over target: detection needs 7 speech frames |
 | VLM fresh image, first token | | about 850 ms | 912 ms | image prefill about 780 ms |
 | `look()` end to end | under 4 s | about 1.9 s (sum of stages) | | measure in Phase 2 |
 | Detector, RF-DETR Nano, iGPU | | 76 ms | 78 ms | |
 | Embeddings, 16 crops, iGPU | | 291 ms | 405 ms | |
 | `find_object()` taught object | under 400 ms | about 370 ms (sum) | | measure in Phase 5 |
-| Idle CPU (listening, VAD + wake word) | under 5% | 0.33% | | 15 s real-time run |
+| Idle CPU (listening, VAD + wake word) | under 5% | 0.32% | | real app, 60 s |
 | VRAM (Ollama, 2B loaded, with image) | under 3.6 GB | 2.94 GB | | includes about 0.3 GB used by other apps |
-| App RAM | under 6 GB | about 1 GB (estimate) | | measure in Phase 1 |
+| App RAM | under 6 GB | 1.7 GB | | real app 0.9 GB plus Ollama 0.8 GB, idle. App peak over 33 turns: 1.2 GB |

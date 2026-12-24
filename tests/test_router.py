@@ -25,6 +25,7 @@ def _rows(path: Path):
         ("Don't forget that Ali owes me 2000 rupees.", Route("remember", "Ali owes me 2000 rupees")),
         ("Stop.", Route("stop", "")),
         ("What time is it?", Route("time", "")),
+        ("What day is it to-day?", Route("date", "")),
         ("Do you know what time it is right now?", Route("time", "")),
         ("What colour is this shirt?", Route("look", "What colour is this shirt?")),
         ("Tell me a short joke about cats.", None),

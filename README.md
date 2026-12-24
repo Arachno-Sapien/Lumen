@@ -4,13 +4,19 @@ A private voice and vision assistant that runs entirely on your own laptop. You 
 
 Lumen is a working name. Rename it whenever you like.
 
-Status: Phase 0 (measurement) is done. The benchmark harness exists and every model choice has been measured on the reference laptop. Phase 1 (the voice loop) is planned in detail and not started. See [docs/08](docs/08-development-plan.md) for the plan and the reasoning behind each decision.
+Status on 24 December 2026: Phase 0 (measurement) is done. Phase 1 (the voice loop) is built and runs, and is waiting on its last acceptance checks with a real voice. Phases 2 to 9 are designed but not built. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning behind each decision.
 
 ## What it does
 
-- Holds a spoken conversation, started with a wake word or push-to-talk. It replies out loud, and you can interrupt it mid-sentence.
+Working now:
+
+- Holds a spoken conversation, started with a wake word ("hey Jarvis" for now) or by pressing Enter. It replies out loud, and you can interrupt it mid-sentence.
+- Tells the time and date, and can pause and resume listening.
+
+Designed, not built yet:
+
 - Looks at things when asked: describes a scene, reads text, answers questions about what the camera sees.
-- Finds objects ("where are my keys?") and says where they are in plain words, or as a clock direction ("at 2 o'clock, close").
+- Finds objects ("where are my keys?") and says where they are in plain words, or as a clock direction ("at 1 o'clock, close").
 - Learns your own objects from about five seconds of video, with no training run.
 - Remembers facts and reminders you give it, in a local database.
 - Works with the laptop's own mic and camera, or with a phone over Wi-Fi through a browser page. The phone needs no app install.
@@ -45,12 +51,17 @@ Bigger machines can switch to bigger models through a config profile. Machines w
 | [06 Roadmap and evaluation](docs/06-roadmap-and-evaluation.md) | Build phases, acceptance numbers, testing, what to measure for a report |
 | [07 Agent skills](docs/07-agent-skills.md) | Skills and tools a coding agent can use to build this, and how to vet them |
 | [08 Development plan](docs/08-development-plan.md) | Measured results, every decision with its evidence, phase plan, budgets |
-| [Phase 1 implementation plan](docs/superpowers/plans/2026-12-03-phase1-voice-loop.md) | Task-by-task, test-first plan for the voice loop |
+| [09 Research foundation](docs/09-research-foundation.md) | For the paper: motivation, research questions, theory behind every phase, results so far, evaluation protocol, limitations |
+| [10 References](docs/10-references.md) | Every cited paper, standard and project with links. BibTeX in [references.bib](docs/references.bib) |
+| [Results](docs/results/) | Raw per-turn logs of the synthetic-voice rehearsals |
+| [Phase 1 implementation plan](docs/superpowers/plans/2026-12-03-phase1-voice-loop.md) and [fixes](docs/superpowers/plans/2026-12-03-phase1-fixes.md) | Task-by-task, test-first plans for the voice loop |
 | [AGENTS.md](AGENTS.md) | Rules every coding agent must follow in this repo |
 
 ## Stack
 
-Python 3.12 (managed with uv), FastAPI with WebSockets, Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord, Piper TTS (Kokoro optional), RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO, and SQLite for memory.
+In use now: Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord and Piper TTS.
+
+Planned: FastAPI with WebSockets for the phone client, RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO (both already benchmarked), SQLite for memory, and Kokoro as an optional voice.
 
 ## One-time laptop setup
 
@@ -73,3 +84,13 @@ ollama pull qwen3-vl:2b-instruct-q4_K_M
 ```bash
 uv run python -m lumen.bench
 ```
+
+## Running it
+
+Start Ollama, then:
+
+```bash
+uv run python -m lumen
+```
+
+Wait for "Ready", then say "hey Jarvis" or press Enter and speak. Ctrl+C quits and frees the GPU. Settings are in `config.toml`.

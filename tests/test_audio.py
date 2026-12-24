@@ -124,3 +124,19 @@ def test_make_stt_uses_whisper_for_other_languages(speech_16k):
     assert isinstance(make_stt("en", MODELS, PROFILES["laptop-4gb"]), Stt)
     en = WhisperStt(MODELS / "whisper-base", "en")
     assert "keys" in en.transcribe(speech_16k("Where did I leave my keys?")).lower()
+
+
+def test_default_preroll_stays_under_what_moonshine_tolerates():
+    """Over about 0.7 s of quiet before speech, Moonshine returns an empty transcript."""
+    quiet, speech = [0.0] * 60, [0.9] * 20
+
+    async def frames():
+        for _ in quiet + speech + [0.0] * 12:
+            yield np.zeros(512, dtype=np.int16)
+
+    async def go():
+        return [u async for u in Ears(scripted(quiet + speech + [0.0] * 12), Endpointer()).utterances(frames())]
+
+    (utterance,) = asyncio.run(go())
+    lead_ms = (len(utterance) / 512 - len(speech) - 10) * 32
+    assert 160 <= lead_ms <= 512

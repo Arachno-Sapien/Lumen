@@ -103,11 +103,11 @@ Use `skill-creator` to write them. Keep each `SKILL.md` under about 100 lines.
 - [senior-computer-vision SKILL.md](https://github.com/alirezarezvani/claude-skills/blob/main/engineering-team/skills/senior-computer-vision/SKILL.md)
 - [kodustech/awesome-agent-skills](https://github.com/kodustech/awesome-agent-skills), [travisvn/awesome-claude-skills](https://github.com/travisvn/awesome-claude-skills), [sickn33/agentic-awesome-skills](https://github.com/sickn33/agentic-awesome-skills)
 
-Model and runtime facts used across docs/02 and docs/03:
+Practical web sources used across docs/02 and docs/03. These are blogs, forums and product pages, so check them before citing one in a paper. Papers and standards are in [docs/10](10-references.md).
 
-- [Ollama qwen3-vl library page](https://registry.ollama.ai/library/qwen3-vl) and [qwen3-vl:2b-instruct-q4_K_M](https://ollama.com/library/qwen3-vl:2b-instruct-q4_K_M)
+- [Ollama qwen3-vl library page](https://ollama.com/library/qwen3-vl) and [qwen3-vl:2b-instruct-q4_K_M](https://ollama.com/library/qwen3-vl:2b-instruct-q4_K_M)
 - [Qwen3-VL 4B vs 8B VRAM guide](https://codersera.com/blog/qwen3-vl-4b-vs-qwen3-vl-8b-benchmarks-vram-guide/)
-- [Ollama FAQ (environment variables)](https://docs.ollama.com/faq%20)
+- [Ollama FAQ (environment variables)](https://docs.ollama.com/faq)
 - [Kokoro vs Supertonic benchmark report](https://raw.githubusercontent.com/gauravvij/kokoro-tts-vs-supertonic-3-tts/main/results/benchmark_report.md) and [best TTS without a GPU](https://localaimaster.com/blog/best-tts-without-gpu)
 - [Moonshine vs Whisper](https://moonshine-voice.readthedocs.io/en/latest/moonshine-vs-whisper/) and [parakeet.cpp on CPU](https://localai.io/blog/parakeet-cpp-asr-on-cpu/)
 - [RF-DETR licensing](https://roboflow.com/model-licenses/rf-detr) and [RF-DETR vs YOLO26](https://roboflow.com/compare/rf-detr-vs-yolo26)
