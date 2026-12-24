@@ -249,7 +249,18 @@ def rehearse(out: Path) -> None:
             nonlocal stopped
             stopped = stopped or time.perf_counter()
 
-    app.LaptopAudio, app.enter_pressed, app.TURNS_LOG = FakeAudio, enter_pressed, out
+    class StockPhoto:
+        """Never the real webcam: a rehearsal must not photograph whoever is in the room."""
+
+        async def frame(self):
+            import cv2
+
+            return cv2.imread(str(app.MODELS / "coco-000000039769.jpg"))
+
+        def close(self):
+            pass
+
+    app.LaptopAudio, app.enter_pressed, app.TURNS_LOG, app.Camera = FakeAudio, enter_pressed, out, StockPhoto
     app.MEMORY_DB, app.stored_key = Path(tempfile.mkdtemp()) / "memory.db", lambda: "0" * 64  # not the user's notes
     real_load = app.load  # this fake room has no echo, like headphones, so talking over Lumen is on
     app.load = lambda path: dataclasses.replace(real_load(path), voice_interrupt=True)

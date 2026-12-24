@@ -13,6 +13,7 @@ def private_memory(monkeypatch, tmp_path):
     """Never touch the real notes or Windows Credential Manager from a test."""
     monkeypatch.setattr("lumen.__main__.MEMORY_DB", tmp_path / "memory.db")
     monkeypatch.setattr("lumen.__main__.stored_key", lambda: "0" * 64)
+    monkeypatch.setattr("lumen.__main__.Camera", FakeCamera)  # and never open the webcam
 
 
 class Deps:

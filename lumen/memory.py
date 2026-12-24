@@ -116,8 +116,13 @@ class Memory:
     def devices(self) -> list[str]:
         return [h for (h,) in self._db.execute("SELECT key_hash FROM devices")]
 
+    def pairing_era(self) -> int:
+        """Changes when all phones are unpaired, so a running Lumen can drop an unused pairing code."""
+        return self._db.execute("PRAGMA user_version").fetchone()[0]
+
     def forget_devices(self) -> None:
         self._db.execute("DELETE FROM devices")
+        self._db.execute(f"PRAGMA user_version = {self.pairing_era() + 1}")
 
     # Taught objects are stored as DINOv2 vectors. The name "" holds the background they must beat.
 

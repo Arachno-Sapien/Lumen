@@ -43,15 +43,17 @@ class Pairing:
         self._memory = memory
         self._token: str | None = None
         self._until = 0.0
+        self._era = 0
 
     def new_token(self) -> str:
         self._token, self._until = secrets.token_urlsafe(32), time.monotonic() + TOKEN_SECONDS
+        self._era = self._memory.pairing_era()
         return self._token
 
     def redeem(self, token: str) -> str | None:
         """Swap a valid token for a device key. A token works once."""
         good = self._token is not None and time.monotonic() <= self._until and hmac.compare_digest(token.encode(), self._token.encode())
-        if not good:
+        if not good or self._era != self._memory.pairing_era():
             return None
         self._token = None
         key = secrets.token_urlsafe(32)
@@ -61,6 +63,21 @@ class Pairing:
     def known(self, key: str) -> bool:
         given = _hash(key)
         return any([hmac.compare_digest(given, h) for h in self._memory.devices()])
+
+
+def jpeg_size(data: bytes) -> tuple[int, int] | None:
+    """Read width and height from a JPEG header, so a huge picture is refused before it's unpacked."""
+    if data[:2] != b"\xff\xd8":
+        return None
+    i = 2
+    while i + 9 <= len(data) and data[i] == 0xFF:
+        marker, length = data[i + 1], int.from_bytes(data[i + 2 : i + 4])
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[i + 7 : i + 9]), int.from_bytes(data[i + 5 : i + 7])
+        if length < 2:
+            return None
+        i += 2 + length
+    return None
 
 
 class Phone:
@@ -107,8 +124,10 @@ class Phone:
         if kind == bytes([MIC]) and len(body) == 1024:
             put_drop_oldest(self._mic, np.frombuffer(body, dtype="<i2"))
         elif kind == bytes([FRAME]) and self._frame is not None and not self._frame.done():
-            img = cv2.imdecode(np.frombuffer(body, np.uint8), cv2.IMREAD_COLOR) if body else None
-            if img is None or max(img.shape[:2]) > 1920:
+            size = jpeg_size(body)
+            ok = size is not None and 0 < min(size) and max(size) <= 1920
+            img = cv2.imdecode(np.frombuffer(body, np.uint8), cv2.IMREAD_COLOR) if ok else None
+            if img is None:
                 self._frame.set_exception(DeviceError("The phone sent a picture I couldn't open."))
             else:
                 self._frame.set_result(img)
@@ -154,7 +173,7 @@ class Phone:
             asyncio.get_running_loop().create_task(self._send({"type": "camera_off"}))
 
 
-def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: float = 5.0) -> FastAPI:
+def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: float = 5.0, recheck: float = 3.0) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -183,6 +202,14 @@ def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: floa
             return
         await sock.send_text(json.dumps({"type": "ready", **({"device_key": new_key} if new_key else {})}))
         await phone.attach(sock)
+
+        async def drop_when_unpaired() -> None:
+            while pairing.known(new_key or key):
+                await asyncio.sleep(recheck)
+            phone.detach(sock)
+            await sock.close(4001, "unpaired")
+
+        watch = asyncio.create_task(drop_when_unpaired())
         try:
             while True:
                 message = await sock.receive()
@@ -197,7 +224,10 @@ def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: floa
                         continue
                     if isinstance(data, dict):
                         phone.control(data)
+        except RuntimeError:  # closed from our side
+            pass
         finally:
+            watch.cancel()
             phone.detach(sock)
 
     app.mount("/", StaticFiles(directory=WEB, html=True))

@@ -18,7 +18,10 @@ class Devices:
     """The part of Memory that pairing uses. The test client runs the server in another thread."""
 
     def __init__(self):
-        self.hashes = []
+        self.hashes, self.era = [], 0
+
+    def pairing_era(self):
+        return self.era
 
     def add_device(self, h):
         self.hashes.append(h)
@@ -27,14 +30,14 @@ class Devices:
         return self.hashes
 
     def forget_devices(self):
-        self.hashes = []
+        self.hashes, self.era = [], self.era + 1
 
 
 @pytest.fixture
 def setup():
     memory = Devices()
     phone, pairing = server.Phone(), server.Pairing(memory)
-    client = TestClient(server.build(phone, pairing, server.origins_for(""), hello_seconds=1.0))
+    client = TestClient(server.build(phone, pairing, server.origins_for(""), hello_seconds=1.0, recheck=0.05))
     yield client, phone, pairing, memory
 
 
@@ -174,5 +177,40 @@ def test_a_second_phone_replaces_the_first():
         await phone.attach(b)
         phone.detach(a)  # the old one leaving must not disconnect the new one
         assert "closed" in a.sent and await phone._send({"type": "x"})
+
+    asyncio.run(go())
+
+
+def test_unpairing_disconnects_a_live_phone_and_cancels_an_open_code(setup):
+    client, phone, pairing, memory = setup
+    ws = hello(client, token=pairing.new_token())
+    ws.receive_text()
+    unused = pairing.new_token()
+    memory.forget_devices()
+    with pytest.raises(WebSocketDisconnect) as e:
+        ws.receive_text()
+    assert e.value.code == 4001 and phone._ws is None
+    assert refused(lambda: hello(client, token=unused)) == 4001
+
+
+def test_picture_size_is_read_without_opening_it():
+    small = cv2.imencode(".jpg", np.zeros((48, 64, 3), np.uint8))[1].tobytes()
+    assert server.jpeg_size(small) == (64, 48)
+    bomb = bytearray(small)
+    i = bomb.index(b"\xff\xc0")
+    bomb[i + 5 : i + 9] = b"\xff\xff\xff\xff"  # claims to be 65535 x 65535
+    assert server.jpeg_size(bytes(bomb)) == (65535, 65535)
+    png = cv2.imencode(".png", np.zeros((8, 8, 3), np.uint8))[1].tobytes()
+    for junk in (b"", b"\xff\xd8", b"\xff\xd8\xff\xe0\x00\x00" + b"x" * 20, png, small[:20]):
+        assert server.jpeg_size(junk) is None
+
+    async def go():
+        phone = server.Phone()
+        await phone.attach(Socket())
+        task = asyncio.create_task(phone.frame())
+        await asyncio.sleep(0)
+        phone.receive(b"\x02" + bytes(bomb))
+        with pytest.raises(DeviceError, match="couldn't open"):
+            await task
 
     asyncio.run(go())
