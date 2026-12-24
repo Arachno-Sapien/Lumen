@@ -2,7 +2,7 @@
 
 Every model here was picked for one machine first: an RTX 3050 Ti with 4 GB of VRAM, an i7-11800H and 24 GB of RAM. The rule that drives the whole table: the NVIDIA GPU holds exactly one model, the brain. Everything else runs on the CPU or the Intel iGPU.
 
-The numbers below were measured on that laptop on 3 December 2026 with `lumen/bench.py`, and repeat runs on 6 and 24 December showed no regressions. The detector and embedding models have been benchmarked but aren't connected to the app yet. The reasoning behind each choice, and what was rejected, is in [docs/08](08-development-plan.md).
+The numbers below were measured on that laptop on 3 December 2026 with `lumen/bench.py`, and repeat runs on 6 and 24 December showed no regressions. The detector and embedding models are now part of the app. The reasoning behind each choice, and what was rejected, is in [docs/08](08-development-plan.md).
 
 ## Model choices
 
@@ -121,10 +121,10 @@ Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, w
 | End-to-end voice (stop talking to first audio) | under 1.5 s | 600 and 605 ms | 1,616 and 1,593 ms | 24 December 2026, two runs of 27 synthetic commands through the real loop, including the 300 ms silence. Chat replies alone: about 1.0 to 1.7 s. Real mic still to do |
 | Barge-in, start of speech to silence | under 300 ms | 414 and 454 ms | | talking over Lumen, headphone mode only. Synthetic, three runs of 3 (410 to 483 ms). Over target. On speakers the default is Enter or the wake word (docs/09, Finding 5) |
 | VLM fresh image, first token | | about 850 ms | 912 ms | image prefill about 780 ms |
-| `look()` end to end | under 4 s | about 1.9 s (sum of stages) | | measure in Phase 2 |
+| `look` and `read_text` end to end | under 4 s | 2.3 s | 2.7 s (longest of 9) | synthetic voice, stock photo, without the time to open a camera |
 | Detector, RF-DETR Nano, iGPU | | 76 ms | 78 ms | |
 | Embeddings, 16 crops, iGPU | | 291 ms | 405 ms | |
-| `find_object()` taught object | under 400 ms | about 370 ms (sum) | | measure in Phase 5 |
+| Search for a taught object | under 400 ms | about 970 ms | | over target: up to 32 crops instead of 16, because 16 found too little |
 | Idle CPU (listening, VAD + wake word) | under 5% | 0.32% | | real app, 60 s |
 | VRAM (Ollama, 2B loaded, with image) | under 3.6 GB | 2.94 GB | | includes about 0.3 GB used by other apps |
-| App RAM | under 6 GB | 1.7 GB | | real app 0.9 GB plus Ollama 0.8 GB, idle. App peak over 33 turns: 1.2 GB |
+| App RAM | under 6 GB | 2.9 GB | | app 1.5 GB plus Ollama 1.4 GB, during a rehearsal with the vision models loaded |

@@ -1,6 +1,6 @@
 # 01 Architecture
 
-This describes the whole design. Phase 1 (laptop voice loop) is built. The server, phone client, vision and memory parts are planned, and the Status column below says which is which.
+Phases 1 to 6 of this design are built. The Status column says what has only been tested automatically.
 
 ## The short version
 
@@ -39,15 +39,19 @@ Ollama runs as its own background service, which it does by default on Windows. 
 
 | Module | Job | Runs on | Loaded | Status |
 |---|---|---|---|---|
-| `server.py` | FastAPI app, WebSocket endpoint, serves the phone page, pairing | CPU | at start | planned, Phase 3 |
-| `devices.py` | Laptop mic, speaker and webcam adapters | CPU | at start in laptop mode | mic and speaker built, webcam in Phase 2 |
+| `server.py` | FastAPI app, WebSocket endpoint, serves the phone page, pairing | CPU | at start | built, not yet tried on a real phone |
+| `devices.py` | Laptop mic, speaker and webcam adapters | CPU | at start in laptop mode | built, webcam not yet tried live |
 | `config.py` | `config.toml` loading, hardware profiles | CPU | at start | built |
 | `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) | built |
 | `router.py` | Keyword rules, then a JSON-schema LLM call for anything the rules miss (docs/08 D2) | CPU, GPU for the fallback | at start | built |
 | `brain.py` | Ollama streaming chat, optional API provider, sentence splitting, conversation history | NVIDIA GPU via Ollama | Ollama model warmed at start | built |
-| `vision.py` | Frame requests, detector, DINOv2 embeddings, spatial words | Intel iGPU via OpenVINO | compiled in the background after start, unloaded after 5 min idle | planned, Phases 2, 4 and 5 |
+| `vision.py` | Frame size, dark and blur checks, prompts | CPU | on use | built |
+| `find.py` | Detector, DINOv2 embeddings, spatial words, fallback search with the VLM | Intel iGPU via OpenVINO | compiled in the background after start, unloaded after 5 min idle | built |
+| `teach.py` | Find, guide and teach conversations | iGPU | on use | built, teaching is a prototype |
+| `safety.py` | Removes claims that something is safe, adds cautions | CPU | on use | built |
+| `when.py` | Spoken times to dates and back | CPU | on use | built |
 | `speech.py` | Piper TTS (Kokoro optional), playback queue, barge-in | CPU | at start | built, Kokoro option in Phase 7 |
-| `memory.py` | Facts, reminders, taught objects, FTS5 search | disk | at start (SQLite is cheap) | planned, Phase 6 |
+| `memory.py` | Facts, reminders, taught objects, FTS5 search | disk | at start (SQLite is cheap) | built |
 | `bench.py` | Per-stage timing and resource sampling | CPU | only when run | built |
 
 ## Process and thread model
@@ -117,14 +121,14 @@ Before calling the LLM, `router.py` checks the transcript against a small table 
 
 Measured on this laptop, Qwen3-VL 2B picked the right tool through Ollama's native tool calling in only 2 of 6 cases. It usually answered in text instead of calling a tool (docs/08 D2). So `router.py` decides instead. Eleven rules handle the common phrasings ("where did I leave my", "read", "remember that", "in front of me"). Anything they miss goes to one short JSON-schema call on the same model (`format` with an enum of actions, 182 ms measured alone, about 450 ms inside the running app). Whatever is still unclear becomes normal chat. The router has to reach 90% accuracy before Phase 1 is done. It scores 98.2% on its 109-utterance development set and 90.5% on a second set of 42 (docs/09 section 7 explains why the second figure needs a fresh test set).
 
-The router already recognises `look`, `read_text`, `find_object` and `remember`, but their handlers aren't built: Lumen currently answers "I can't use the camera yet" or "I can't remember things yet". The costs below are estimates.
+The model never calls these itself. The router picks one from the user's own words, so text in a picture can't trigger an action.
 
 | Action | What it does | Cost |
 |---|---|---|
-| `look(question)` | Gets a frame and asks the VLM about it | 1 frame + VLM prefill with image, about 1.5 to 3 s |
-| `read_text()` | Gets a frame and asks the VLM to transcribe the text. Falls back to RapidOCR for long pages. | about 2 to 4 s |
-| `find_object(name)` | Detector + taught-object matcher, returns spatial words | about 100 to 300 ms, no LLM image call if found |
-| `teach_object(name)` | Starts teach mode (5 s capture) | about 6 s, iGPU/CPU only |
+| `look(question)` | Gets a frame and asks the VLM about it | 0.9 to 1.6 s to the first sentence for a fresh image, plus opening the camera |
+| `read_text()` | Gets a frame and asks the VLM to transcribe the text. RapidOCR for long pages is still planned. | about 1 s to the first line |
+| `find_object(name)` | Detector + taught-object matcher, returns spatial words | 84 ms for everyday objects, about 1 s for taught ones, 0.5 to 3.6 s for anything else |
+| `teach_object(name)` | Starts teach mode (5 s capture) | about 10 s including the instruction |
 | `remember(text)` / `recall(query)` | Writes or searches memory | milliseconds |
 | `set_reminder(when, text)` / `list_reminders()` | Reminder rows in SQLite, checked by a 30 s timer | milliseconds |
 | `forget(query)` | Deletes matching memory (asks for confirmation) | milliseconds |
@@ -163,7 +167,7 @@ Laptop speakers feed straight back into the laptop mic. Options, from cheapest u
 
 ### Phone mode
 
-Planned for Phase 3.
+Built, and tested in a desktop browser with synthetic media. The hub listens on 127.0.0.1 only, and `tailscale serve` makes it reachable. The `mkcert` route wasn't built.
 
 The hub serves a static page from `web/` (plain HTML and JS, no framework). The phone opens it over HTTPS, because browsers only allow camera and mic access in a secure context.
 
@@ -196,7 +200,7 @@ Bandwidth: mic audio is 32 KB/s up. TTS is about 44 KB/s down while speaking. Fr
 
 ## Memory
 
-Planned for Phase 6. All of this is SQLite (stdlib `sqlite3`) in `data/memory.db`, with WAL mode on.
+All of this is SQLite in `data/memory.db`, encrypted with SQLCipher, with WAL mode on. The key is in Windows Credential Manager. The tables are simpler than first planned: `facts` is one FTS5 table (text, created), `reminders` has due and text, `objects` holds one vector per row, and `devices` holds key hashes. The original design is kept below for comparison.
 
 | Table | Columns |
 |---|---|
@@ -210,7 +214,7 @@ Planned for Phase 6. All of this is SQLite (stdlib `sqlite3`) in `data/memory.db
 
 ## Folder layout
 
-`server.py`, `vision.py`, `memory.py`, `web/` and `train_detector.py` don't exist yet.
+`train_detector.py` doesn't exist yet.
 
 ```
 GenAI/
@@ -225,12 +229,16 @@ GenAI/
     audio.py        pre-roll, VAD, endpointer, wake word, STT
     router.py       keyword rules + JSON-schema fallback
     brain.py        Ollama streaming, sentence splitter, history
-    vision.py       frames, detector, embeddings, spatial words
+    vision.py       frame size, quality checks, prompts
+    find.py         detector, embeddings, spatial words
+    teach.py        find, guide and teach
+    safety.py       cautions and refusals
+    when.py         spoken times
     speech.py       TTS, playback queue
     voices.py       hear the voices and pick one (setup, or `python -m lumen.voices`)
     memory.py       SQLite tables and queries
     bench.py        stage timings + resource sampling
-  web/              index.html, app.js, mic-worklet.js, play-worklet.js
+  web/              index.html, style.css, app.js, mic-worklet.js
   scripts/
     setup_models.py     download + hash-check models
     export_vision.py    export RF-DETR and DINOv2 to ONNX
@@ -254,8 +262,10 @@ wake_word = true              # false = push-to-talk only
 end_silence_ms = 300          # silence before an utterance ends
 voice = ""                     # "" = the profile's voice; or a Piper voice, "name" or "name:speaker"
 voice_interrupt = false       # true = talking over Lumen stops it (headphones only)
-direction_style = "clock"     # "clock" | "words" (used from Phase 4)
-bind = "localhost"            # "localhost" | "lan" | "tailscale" (used from Phase 3)
+direction_style = "clock"     # "clock" | "words"
+camera_fov = 70               # how wide the camera sees, in degrees
+camera_faces_user = true      # laptop webcam: its left is your right
+phone_url = ""                # the https address from `tailscale serve`
 
 # Optional API brain (docs/08 D17). Leave provider = "ollama" to stay fully offline.
 provider = "ollama"           # "ollama" | "openai"

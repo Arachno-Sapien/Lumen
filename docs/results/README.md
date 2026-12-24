@@ -5,6 +5,7 @@ Reference laptop, AC power, Ollama 0.40.21, `qwen3-vl:2b-instruct-q4_K_M`. Speec
 - `2026-12-24-rehearsal-run1.jsonl` and `run2`: one line per turn, written by the app. The first 27 turns are single commands and the last 6 are three interruptions. In run 2, "Stop talking." correctly produced no audio, so it logs `null`. Run 1 used an earlier copy of the script with the same method.
 - Before the pre-roll fix, the same rehearsal logged 18 of 33 turns. That log wasn't kept.
 
+- `2026-12-24-rehearsal-run4.jsonl`: the same rehearsal with Phases 2 to 6 built, using a stock photo in place of the webcam. First audio 1,595 / 2,670 ms, higher because camera questions now get real answers. Interruption to silence 466, 493 and 467 ms, 33 of 33 turns logged.
 - `2026-12-24-live-session.jsonl`: 23 live turns with a real voice after the echo fix. In the first 17, `first_audio_ms` leaves out about 183 ms of speaker delay. The last 6 were recorded after the speaker fix and include it.
 - `2026-12-24-echo-loop.jsonl`: the live session where Lumen answered its own voice (docs/09, Finding 5). Don't use its timings as normal latency.
 
@@ -110,3 +111,18 @@ echo_vs_voice=0.75 heard=4/20 false_before=0 ms_after_phrase={'n': 4, 'p50': 174
 echo_vs_voice=1.0 heard=2/20 false_before=0 ms_after_phrase={'n': 2, 'p50': 121.6, 'p95': 121.6}
 echo_vs_voice=1.5 heard=1/20 false_before=0 ms_after_phrase={'n': 1, 'p50': 124.3, 'p95': 124.3}
 ```
+
+## teach_simulation
+
+`uv run python scripts/teach_simulation.py`, final code:
+
+```
+insulin pen   found 4/10 false 2/10
+wallet        found 6/10 false 1/10
+keys          found 6/10 false 0/10
+medicine box  found 8/10 false 0/10
+glasses case  found 5/10 false 0/10
+TOTAL found 29 /50, false alarms 3 /50
+```
+
+The planned crop grid, on the same kind of scenes: 21 of 50 found, 2 of 50 false alarms.

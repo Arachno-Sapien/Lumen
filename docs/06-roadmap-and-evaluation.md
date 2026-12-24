@@ -1,8 +1,19 @@
 # 06 Roadmap and evaluation
 
-Phase 0 is done, Phase 1 is built and in its final acceptance checks, and Phases 2 to 9 are planned. The measurements changed several choices. [docs/08](08-development-plan.md) holds the current plan, the effort estimates and the reasoning, and wins wherever it differs from this file. This file keeps the acceptance checks, the evaluation metrics and the test strategy.
+Phase 0 is done and Phases 1 to 6 are built. Their acceptance checks with real voices, cameras, objects and phones are mostly open (table below). Phases 7 to 9 are planned. The measurements changed several choices. [docs/08](08-development-plan.md) holds the current plan, the effort estimates and the reasoning, and wins wherever it differs from this file. This file keeps the acceptance checks, the evaluation metrics and the test strategy.
 
 Each phase ends with something that runs and can be demoed. Don't start a phase until the one before it passes its acceptance checks, because the performance numbers from each phase are the baseline for the next.
+
+## What still has to be checked with real use
+
+| Phase | Tested automatically | Still open |
+|---|---|---|
+| 1 Voice | yes, plus 23 live turns | 30 turns, Wi-Fi off, word error rate for more speakers |
+| 2 Eyes | stock and generated images: first sentence 0.9 to 1.6 s, trick text not obeyed, dark and blurry pictures refused | real webcam, 50 or more own photos marked for accuracy, camera light off after 60 s |
+| 3 Phone | full run in a desktop browser with synthetic voice and picture | a real Android phone and iPhone, TalkBack and VoiceOver, latency over Wi-Fi |
+| 4 Finding | 84 ms detection, 11 of 13 fallback searches right | directions checked by a person in 10 or more scenes, field of view set for each camera, guide mode for 10 minutes |
+| 5 Teaching | 29 to 31 of 50 drawn objects found, 3 of 50 false alarms: **misses the target** | real objects, retuned thresholds |
+| 6 Memory | saving, recall, forgetting, reminders and encryption | a fact recalled days later, reminders in daily use |
 
 ## Phases
 

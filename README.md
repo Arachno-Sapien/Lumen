@@ -4,22 +4,24 @@ A private voice and vision assistant that runs entirely on your own laptop. You 
 
 Lumen is a working name. Rename it whenever you like.
 
-Status on 24 December 2026: Phase 0 (measurement) is done. Phase 1 (the voice loop) is built and runs, and is waiting on its last acceptance checks with a real voice. Phases 2 to 9 are designed but not built. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning behind each decision.
+Status on 24 December 2026: Phases 0 to 6 are built. The voice part has been used in real conversations. Seeing, finding, teaching, memory and the phone page pass their automated tests, but haven't been tried yet with a real camera, a real phone or daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
 
 ## What it does
 
-Working now:
+| Say | What happens |
+|---|---|
+| "Hey Jarvis", or press Enter | Lumen listens. It replies out loud, and Enter or the wake word interrupts it. |
+| "What's in front of me?", "Is the door open?" | Takes one picture and describes it |
+| "Read this for me" | Reads printed text aloud |
+| "Where is the remote?", "Guide me to the chair" | Finds it and says where, or keeps looking and updates the direction |
+| "This is my insulin pen" | Learns to recognise your own things from 5 seconds of video (prototype) |
+| "Remember that my locker code is 4512" | Reads it back and saves it if you say yes |
+| "What's my locker code?", "What do you remember?" | Repeats your notes in your own words |
+| "Remind me to call Ali at five" | Speaks up at that time, while Lumen is running |
+| "Forget that", "Forget everything" | Deletes notes, after checking with you |
+| "What time is it?", "Pause listening", "Stop looking" | Instant commands, no AI involved |
 
-- Holds a spoken conversation, started with a wake word ("hey Jarvis" for now) or by pressing Enter. It replies out loud, and you can interrupt it mid-sentence with Enter or the wake word.
-- Tells the time and date, and can pause and resume listening.
-
-Designed, not built yet:
-
-- Looks at things when asked: describes a scene, reads text, answers questions about what the camera sees.
-- Finds objects ("where are my keys?") and says where they are in plain words, or as a clock direction ("at 1 o'clock, close").
-- Learns your own objects from about five seconds of video, with no training run.
-- Remembers facts and reminders you give it, in a local database.
-- Works with the laptop's own mic and camera, or with a phone over Wi-Fi through a browser page. The phone needs no app install.
+It never says something is safe. Asked "Can I cross?", it says it can't tell, then describes what it sees.
 
 ## Who it's for
 
@@ -59,9 +61,7 @@ Bigger machines can switch to bigger models through a config profile. Machines w
 
 ## Stack
 
-In use now: Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord and Piper TTS.
-
-Planned: FastAPI with WebSockets for the phone client, RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO (both already benchmarked), SQLite for memory, and Kokoro as an optional voice.
+Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord, Piper TTS, RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO, SQLite encrypted with SQLCipher, and FastAPI with WebSockets for the phone page.
 
 ## One-time laptop setup
 
@@ -94,6 +94,22 @@ uv run python -m lumen
 ```
 
 Wait for "Ready", then say "hey Jarvis" or press Enter and speak. To interrupt a reply, press Enter ("hey Jarvis" also works if the speakers are quiet). With headphones, set `voice_interrupt = true` in `config.toml` to interrupt just by talking. Ctrl+C quits and frees the GPU. Settings are in `config.toml`.
+
+### With a phone
+
+The phone's browser becomes the microphone, speaker and camera. Nothing is installed on it except Tailscale, which gives the page the secure address that phones require.
+
+1. Install [Tailscale](https://tailscale.com/kb/1312/serve) on the laptop and the phone, signed in to the same account.
+2. On the laptop, run `tailscale serve 8765` and copy the `https://` address it prints into `phone_url` in `config.toml`.
+3. Start Lumen with the command below, and scan the QR code with the phone.
+
+```bash
+uv run python -m lumen --phone
+```
+
+`--phone --pair` adds another phone. `--unpair` disconnects and forgets all of them.
+
+### Voice
 
 Setup ends by letting you hear Lumen's voices and pick one. To change it later:
 

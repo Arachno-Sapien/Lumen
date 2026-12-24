@@ -1,6 +1,6 @@
 # 04 Vision and custom objects
 
-Status: designed, not built. The three models have been benchmarked on the reference laptop, and those numbers are marked "measured" below. Nothing here runs in the app yet, and no accuracy has been measured. Phases 2, 4, 5 and 8 build it ([docs/08](08-development-plan.md#4-phases)). The theory behind these choices is in [docs/09](09-research-foundation.md).
+Status, 24 December 2026: tiers 1 to 3, spatial words, guide mode and teach mode stage A are built and pass automated tests with stock and drawn images. None of it has been tried with a real camera, and stage B isn't built. Where the code differs from the design below, a "What was built" note says so. The theory behind these choices is in [docs/09](09-research-foundation.md).
 
 ## Three tiers, cheapest first
 
@@ -27,6 +27,8 @@ hour  = 12 + angle / 30                      # each clock hour is 30 degrees
 
 An earlier version of this doc mapped the frame edges straight to 9 and 3 o'clock. That's wrong: it assumes the camera sees 180 degrees. A camera with a 70 degree field of view only reaches 35 degrees to each side, which is about 11 to 1 o'clock. The old rule would have sent a user reaching for something at 35 degrees out to 90 degrees.
 
+A camera that faces the user, like a laptop webcam, is mirrored from the user's side: the left of its picture is their right. For such a camera (`camera_faces_user = true`) Lumen swaps the sides and doesn't use clock directions at all.
+
 One camera frame therefore only spans two or three clock positions. For finer detail, use words such as "slightly right", or have the user turn until the object is at 12 o'clock.
 
 Distance comes from box area as a fraction of frame area. This is only a rough cue, because a large object far away fills the same area as a small one nearby. When the object's real size is known (a taught object, or a class with a typical size), a pinhole estimate is better: `distance = focal_length_px * real_height / box_height_px`.
@@ -50,7 +52,7 @@ Prompt templates live in `brain.py` as constants. A few rules make a 2B VLM much
 - Ask one specific question per image. "Read the expiry date on this box" works better than "tell me about this".
 - Tell it to say when it's unsure. For example, the system prompt includes: "If you cannot see something clearly, say so. Never guess medicine names, amounts of money, or whether something is safe."
 - For reading, ask for the text verbatim first and an interpretation second.
-- Qwen3-VL can return bounding boxes for named objects (grounding), as JSON like `[{"bbox_2d": [x1, y1, x2, y2], "label": "umbrella"}]` with coordinates on a 0 to 1000 scale relative to the image (pixel = value / 1000 x width or height). Use this as the open-vocabulary fallback in `find_object` ("where is the red umbrella?") when the name is neither a COCO class nor a taught object. Grounding accuracy on the 2B model is lower than on bigger ones, so test it and present results as "I think...".
+- Qwen3-VL can return bounding boxes for named objects (grounding), as JSON like `[{"bbox_2d": [x1, y1, x2, y2], "label": "umbrella"}]` with coordinates on a 0 to 1000 scale relative to the image (pixel = value / 1000 x width or height). Use this as the open-vocabulary fallback in `find_object` ("where is the red umbrella?") when the name is neither a COCO class nor a taught object. Grounding accuracy on the 2B model is lower than on bigger ones, so results are presented as "I think...". What was built adds a second look: asked for keys, the model pointed at a remote, so it now also has to agree about a close crop. That got 11 of 13 test searches right, with no false finds.
 - Send 640 px frames. Ollama resizes images itself, so a fresh image costs about 780 ms of prefill at any size (docs/03).
 
 ## Teach mode, stage A: no training
@@ -70,7 +72,13 @@ This is how Lumen learns "my keys" in about 5 seconds, with no GPU training and 
 
 By default the crops are not saved, only the vectors. A vector holds far less than the photo, but it isn't anonymous: published work has reconstructed recognisable approximations of images from deep features ([docs/10](10-references.md), refs 29 and 30). So the vectors get the same protection as the rest of the memory database. Users can opt in to keeping crops for stage B.
 
-### Finding a taught object
+### What was built instead of the crop grid
+
+The grid below was tried first and worked badly. In a simulation with five drawn objects and 100 cluttered scenes (`scripts/teach_simulation.py`), it found 21 of 50, because a small object fills little of a large crop. The code now uses the detector's own outlines, up to 32, including ones it can't name. They covered the object in 48 of 50 scenes. The score is the mean of the three closest stored views, and it has to beat the background and every other taught object.
+
+Result: 29 to 31 of 50 found, 3 of 50 false alarms. That misses the 80% target, so recognition is the weak step, not location. Lumen says "I think" for taught objects. The thresholds (0.4 and 0.03) were tuned on drawings and have to be retuned on real objects. A search takes about 1 s, against the 400 ms target.
+
+### Finding a taught object (original design)
 
 `find_object(name)` with a taught name:
 

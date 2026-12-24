@@ -31,8 +31,8 @@ Models and programs:
 | Piper voice `en_GB-vctk-medium` (optional) | CC BY 4.0. Credit the authors when you share it or its recordings. | CSTR VCTK Corpus, University of Edinburgh ([source](https://datashare.ed.ac.uk/handle/10283/3443)). Tuned from a voice trained on NVIDIA's Hi-Fi TTS data, also CC BY 4.0. | [text](licenses/CC-BY-4.0.txt) |
 | Piper voice `en_GB-northern_english_male-medium` (optional) | CC BY-SA 4.0. Credit the authors, and share adapted versions under the same license. | OpenSLR 83 dataset ([source](https://www.openslr.org/83/)) | [text](licenses/CC-BY-SA-4.0.txt) |
 | Kokoro-82M (optional voice, used in benchmarks) | Apache-2.0 | hexgrad | [Apache-2.0](licenses/Apache-2.0.txt) |
-| RF-DETR Nano (benchmarks now, app in Phase 4) | Apache-2.0 | 2025 Roboflow, Inc. | [Apache-2.0](licenses/Apache-2.0.txt) |
-| DINOv2 small (benchmarks now, app in Phase 5) | Apache-2.0 | Meta Platforms, Inc. and affiliates | [Apache-2.0](licenses/Apache-2.0.txt) |
+| RF-DETR Nano | Apache-2.0 | 2025 Roboflow, Inc. | [Apache-2.0](licenses/Apache-2.0.txt) |
+| DINOv2 small | Apache-2.0 | Meta Platforms, Inc. and affiliates | [Apache-2.0](licenses/Apache-2.0.txt) |
 | COCO test photo `000000039769.jpg` | The COCO annotations are CC BY 4.0, but the photos belong to their Flickr authors | the photographer | Used locally for benchmarks. Don't redistribute it or print it in the paper without checking its own license. |
 
 Python packages Lumen asks for directly:
@@ -42,6 +42,9 @@ Python packages Lumen asks for directly:
 | piper-tts | GPL-3.0-or-later |
 | faster-whisper, useful-moonshine-onnx, kokoro-onnx, onnxruntime, sounddevice | MIT |
 | openvino, opencv-python-headless, openwakeword | Apache-2.0 |
+| fastapi, keyring | MIT |
+| uvicorn, segno | BSD-3-Clause |
+| sqlcipher3 | Zlib, with SQLCipher inside under BSD-3-Clause ([text](licenses/sqlcipher-BSD-3-Clause.txt)) |
 | httpx, numpy, psutil, nvidia-ml-py | BSD-3-Clause (numpy also includes parts under 0BSD, MIT, Zlib and CC0) |
 
 Packages those bring in that have more than a simple permissive license:
@@ -69,15 +72,8 @@ Checked now, so there are no surprises later. Check again when each one is added
 | 1 or later | Moonshine streaming models, any language (`moonshine-voice`) | MIT | yes |
 | later | Older non-streaming Moonshine models for Arabic, Japanese, Korean, Mandarin, Spanish, Ukrainian and Vietnamese | Moonshine Community License, non-commercial ([text](licenses/moonshine.txt), section 2) | avoid, use the streaming models |
 | 2 | RapidOCR, with PaddleOCR models | Apache-2.0 | yes |
-| 3 | FastAPI | MIT | yes |
-| 3 | Uvicorn | BSD-3-Clause | yes |
-| 3 | A QR code library (`segno` or `qrcode`) | BSD | yes |
 | 3 | Tailscale client, mkcert | BSD-3-Clause | yes, installed separately by the user |
 | 4 | NNCF | Apache-2.0 | yes |
-| 6 | SQLite | public domain | yes |
-| 6 | SQLCipher | BSD-3-Clause ([text](licenses/sqlcipher-BSD-3-Clause.txt)) | yes, its notice must be shown with any binary |
-| 6 | `sqlcipher3` Python package | Zlib (the older `sqlcipher3-binary` says MIT) | yes |
-| 6 | keyring | MIT | yes |
 | 7 | Own "hey Lumen" wake word | your choice, but the training data's terms carry over | check every dataset used |
 | any | Another Piper voice | varies by voice, and some allow no commercial use (`en_GB-alan` is one) | read its `MODEL_CARD` first |
 | 8 | Grounding DINO, SAM 2 | Apache-2.0 | yes, used offline for labelling |

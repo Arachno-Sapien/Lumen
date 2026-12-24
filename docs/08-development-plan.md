@@ -17,7 +17,7 @@ uv run python -m lumen.bench llm
 
 Several of the measurements overturned choices made in docs/02 and docs/03 before anything was measured. Those docs have been updated to match. Where this plan and an older doc disagree, this plan wins.
 
-Progress on 24 December 2026: Phase 0 is done. Phase 1 is built, and its open checks are listed in [docs/06](06-roadmap-and-evaluation.md#phase-1-voice-loop-on-the-laptop). Phases 2 to 9 are planned. The research case for each phase, including the unbuilt ones, is in [docs/09](09-research-foundation.md).
+Progress on 24 December 2026: Phase 0 is done and Phases 1 to 6 are built. [docs/06](06-roadmap-and-evaluation.md#what-still-has-to-be-checked-with-real-use) lists what still needs checking with real use. Phases 7 to 9 are planned. The research case for each phase, including the unbuilt ones, is in [docs/09](09-research-foundation.md).
 
 ## 1. What was measured
 

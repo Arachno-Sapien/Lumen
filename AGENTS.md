@@ -23,7 +23,7 @@ These are pass/fail. A change that breaks one does not get merged.
 4. Runtime inference uses ONNX Runtime, OpenVINO or CTranslate2. PyTorch is allowed only in `scripts/` for training and export.
 5. Load models lazily, on first use, never at import time. Vision models unload after their idle timeout (see docs/03).
 6. Set thread counts explicitly, following the thread budget in docs/03. Never leave a library on its default, which grabs all 16 threads.
-7. Camera frames and audio stay in memory. Only teach mode writes to disk, and only under `data/objects/`.
+7. Camera frames and audio stay in memory. Teach mode stores vectors in the encrypted database, never pictures. Tests and scripts never open the real webcam or microphone.
 8. Every queue is bounded. When a queue is full, drop the oldest frame or audio chunk. Never let a backlog build up.
 9. Any new model or pipeline stage gets a line in `lumen/bench.py` and a measured number in docs/02 before merge. Any new model, package or tool gets a row in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) in the same commit. Don't add anything that can't be combined with GPL-3.0-or-later.
 10. Answers about medicine, obstacles, traffic or money state how confident the model is. See docs/05.
