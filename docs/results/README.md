@@ -1,6 +1,6 @@
 # Results, 24 December 2026
 
-Reference laptop, AC power, Ollama 0.40.21, `qwen3-vl:2b-instruct-q4_K_M`. All speech is synthetic (Piper, `en_US-lessac-medium`). What the numbers mean is explained in [docs/09, section 7](../09-research-foundation.md#7-results-so-far).
+Reference laptop, AC power, Ollama 0.40.21, `qwen3-vl:2b-instruct-q4_K_M`. Speech is synthetic (Piper, `en_US-lessac-medium`) except in the realvoice section. What the numbers mean is explained in [docs/09, section 7](../09-research-foundation.md#7-results-so-far).
 
 - `2026-12-24-rehearsal-run1.jsonl` and `run2`: one line per turn, written by the app. The first 27 turns are single commands and the last 6 are three interruptions. In run 2, "Stop talking." correctly produced no audio, so it logs `null`. Run 1 used an earlier copy of the script with the same method.
 - Before the pre-roll fix, the same rehearsal logged 18 of 33 turns. That log wasn't kept.
@@ -59,3 +59,36 @@ Independently timed, not from the app's log:
 | First audio p50 / p95 | 600 / 1,616 ms | 604.5 / 1,592.8 ms |
 | Interruption to silence | 414, 417, 410 ms | 454, 436, 457 ms |
 | Turns logged | 33 of 33 | 33 of 33 |
+
+## realvoice
+
+50 prompts read once by one speaker (the author) into the laptop microphone. The recordings themselves are personal, so they stay in `data/testsets/voice/`, which isn't in git. Only clips with a wrong word or a wrong action are listed.
+
+```
+Where did I leave my keys? -> Where did I leave my teeth? | want find_object, got find_object
+Read the label on this bottle for me. -> Read the table on this bottle for me | want read_text, got read_text
+Remember that my locker code is 4512. -> Remember that my local code is 4512. | want remember, got remember
+Don't forget that Ali owes me 2000 rupees. -> Dope forget that Ali owes me two thousand copies. | want remember, got remember
+Pause listening. -> Bars, listenin'. | want pause, got look
+Spot my water bottle. -> Sport my water-butter it. | want find_object, got look
+Transcribe this receipt for me. -> Transcribed is visible for me. | want read_text, got read_text
+Note that the spare key is under the blue pot. -> Note that the spare key is under the blue part. | want remember, got remember
+Remember my doctor appointment is on Friday at ten. -> Remember my doctor's appointment is on Friday at 10. | want remember, got remember
+Does this milk look spoiled? -> Does this milk look spoil? | want look, got look
+Are the lights on in this room? -> Are the light on in this room? | want look, got look
+Is the stove burner turned on? -> Is the stuff burner on? | want look, got look
+Do you see a mug anywhere? -> Do you see a mug anywhere? | want find_object, got look
+Read this page. -> Read the speech. | want read_text, got read_text
+Suggest a quick vegetarian dinner idea. -> Suggested a quick vegetarian dinner idea. | want chat, got chat
+wer_norm=0.095 (95% 0.041 to 0.159) action_right=47/50
+```
+
+`python -m lumen.bench voice-real`, two runs on the same recordings:
+
+| | Moonshine base | Whisper base |
+|---|---|---|
+| WER raw / spellings folded | 11.0% / 9.5% | 10.2% / 9.0% |
+| Time p50 | 129 and 109 ms | 1,077 and 1,008 ms |
+| Time p95 | 438 and 186 ms | 1,434 and 1,065 ms |
+
+Scaling each clip to a fixed peak (0.1, 0.3, 0.5 or 0.9 of full scale) before Moonshine gave a WER of 9.8, 10.6, 8.6 and 8.4%, against 9.5% unscaled. That's a change of a few words over 50 clips, so no gain step was added.

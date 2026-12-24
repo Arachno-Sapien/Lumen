@@ -21,6 +21,13 @@ def test_bench_turns_handles_silent_turns(tmp_path, monkeypatch, capsys):
     assert (out["turns"], out["barge_ins"], out["first_audio_ms"]["n"]) == (2, 1, 1)
 
 
+def test_spoken_folds_spelling_but_keeps_real_errors():
+    same = lambda a, b: bench.wer(bench.spoken(a), bench.spoken(b))
+    assert same("Convert twenty Celsius.", "Convert 20 celsius.") == 0
+    assert same("Ali owes me 2000 rupees.", "Ali owes me 2,000 rupees.") == 0
+    assert same("Where are my keys?", "Where are my teeth?") == 0.25
+
+
 @pytest.mark.slow
 def test_voice_real_ignores_the_quiet_before_speech(tmp_path, monkeypatch, speech_16k):
     """Recordings start with a pause; WER must score what the app would hear."""

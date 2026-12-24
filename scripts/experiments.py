@@ -1,11 +1,12 @@
-"""Synthetic-voice experiments behind the numbers in docs/02 and docs/09.
+"""Experiments behind the numbers in docs/02 and docs/09.
 
     uv run python scripts/experiments.py preroll             # empty transcripts vs quiet before speech
     uv run python scripts/experiments.py bargein             # time to detect an interruption
     uv run python scripts/experiments.py gpuidle             # router latency vs idle time before it (needs Ollama)
+    uv run python scripts/experiments.py realvoice           # your recordings: heard text and chosen action (needs Ollama)
     uv run python scripts/experiments.py rehearse OUT.jsonl  # 33 turns through the real loop (needs Ollama, ~2.5 min)
 
-Piper speaks the prompts, so these measure the pipeline, not real-microphone accuracy.
+Except for realvoice, Piper speaks the prompts, so these measure the pipeline, not real-microphone accuracy.
 """
 import asyncio
 import sys
@@ -101,6 +102,44 @@ def gpuidle() -> None:
     asyncio.run(go())
 
 
+def realvoice() -> None:
+    """Transcribe data/testsets/voice, route each transcript, and compare with routing the written prompt."""
+    import wave
+
+    import httpx
+
+    from lumen.bench import app_hears, spoken
+    from lumen.config import PROFILES
+    from lumen.router import route, rule_route
+
+    voice = ROOT / "data" / "testsets" / "voice"
+    prompts = [t.strip() for t in (voice / "prompts.txt").read_text(encoding="utf-8").splitlines() if t.strip()]
+    rows = (line.split("\t") for line in (ROOT / "tests" / "data" / "router_cases.tsv").read_text(encoding="utf-8").splitlines())
+    labels = {r[0]: r[1] for r in rows}
+    stt, heard, answered = Stt(app.MODELS / "moonshine-base", 4), [], []
+    for i in range(len(prompts)):
+        with wave.open(str(voice / f"{i:03d}.wav"), "rb") as w:
+            heard.append(stt.transcribe(app_hears(np.frombuffer(w.readframes(w.getnframes()), np.int16))))
+
+    async def count(resp):
+        answered.append(resp.status_code == 200)
+
+    async def go():
+        async with httpx.AsyncClient(base_url=app.OLLAMA, timeout=60, event_hooks={"response": [count]}) as c:
+            return [(await route(t, c, PROFILES["laptop-4gb"]["brain"])).action for t in prompts + heard]
+
+    actions = asyncio.run(go())
+    assert sum(answered) == sum(rule_route(t) is None for t in prompts + heard), "Ollama did not answer every call"
+    n = len(prompts)
+    want = [labels.get(t, a) for t, a in zip(prompts, actions[:n])]
+    errs = np.array([wer(spoken(t), spoken(h)) for t, h in zip(prompts, heard)])
+    for t, h, w, got, e in zip(prompts, heard, want, actions[n:], errs):
+        if e or got != w:
+            print(f"{t} -> {h} | want {w}, got {got}")
+    lo, hi = np.percentile([rng.choice(errs, n).mean() for _ in range(5000)], [2.5, 97.5])
+    print(f"wer_norm={errs.mean():.3f} (95% {lo:.3f} to {hi:.3f}) action_right={sum(a == w for a, w in zip(actions[n:], want))}/{n}")
+
+
 def rehearse(out: Path) -> None:
     """Run the real loop with a fake mic and speaker, in real time, timing it independently."""
     out.unlink(missing_ok=True)
@@ -190,7 +229,7 @@ def rehearse(out: Path) -> None:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["rehearse"] and len(sys.argv) == 3:
         rehearse(Path(sys.argv[2]))
-    elif sys.argv[1:] in (["preroll"], ["bargein"], ["gpuidle"]):
-        {"preroll": preroll, "bargein": bargein, "gpuidle": gpuidle}[sys.argv[1]]()
+    elif sys.argv[1:] in (["preroll"], ["bargein"], ["gpuidle"], ["realvoice"]):
+        {"preroll": preroll, "bargein": bargein, "gpuidle": gpuidle, "realvoice": realvoice}[sys.argv[1]]()
     else:
         sys.exit(__doc__)

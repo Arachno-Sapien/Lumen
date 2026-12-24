@@ -42,7 +42,7 @@ The question behind the project: how much of a private, camera-aware voice assis
 | Phase | Part | Built | Tested |
 |---|---|---|---|
 | 0 | Benchmark harness and model selection | yes | yes, on the reference laptop |
-| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | 64 fast and 9 slow automated tests, two 33-turn rehearsals with a synthetic voice. Real voice and Wi-Fi-off runs pending. |
+| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | 65 fast and 9 slow automated tests, two 33-turn rehearsals with a synthetic voice. 50 real recordings scored. Live turns with a real voice and Wi-Fi-off runs pending. |
 | 1 | Optional API model provider | yes | automated tests only, not run against a real provider |
 | 2 | Scene questions and reading through the webcam | no | model speed only |
 | 3 | Phone client | no | no |
@@ -244,6 +244,20 @@ Resources: 0.32% CPU while idle, 1.7 GB of RAM including Ollama, 2.6 GB of VRAM.
 
 Routing: 107 of 109 on the development set (98.2%, 95% interval 94 to 99.5%) and 38 of 42 on a second set (90.5%, interval 78 to 96%). The second set was written as unseen data, but the rules and prompt were revised after its errors were known. It can't be reported as a held-out result. A fresh set written by someone else is needed.
 
+### Real voice: 50 recorded commands
+
+One speaker (the author) read 50 fixed prompts into the laptop microphone. The recordings went through the app's own speech detection, which found exactly one utterance in every clip.
+
+| | Moonshine base | Whisper base |
+|---|---|---|
+| Word error rate, raw | 11.0% | 10.2% |
+| Word error rate, after folding spellings ("twenty" and "20", "colour" and "color") | 9.5% (95% bootstrap interval 4 to 16%) | 9.0% |
+| Median time, two runs | 129 and 109 ms | 1,077 and 1,008 ms |
+
+The accuracy difference is far smaller than the uncertainty. The same model scored 2.8% on clean synthetic speech, so synthetic tests made it look more than three times better than it was.
+
+Routing was more forgiving. Lumen chose the right action for 47 of 50 recordings (94%, interval 84 to 98%), against 49 of 50 when given the written text. A sentence can contain a wrong word and still ask for the right thing.
+
 ### Finding 1: silence before speech can blank out a recogniser
 
 Moonshine base transcribed the test commands well alone, but returned an empty string when quiet audio came first.
@@ -287,6 +301,12 @@ Time to detect an interruption is roughly a ramp-up of 64 ms plus 32 ms for ever
 
 (Ranges come from two runs, because the synthetic voice varies a little.) Fewer frames react faster but make it more likely that Lumen hears itself through the speakers and stops. The right value depends on the room and has to be found with a real microphone.
 
+### Finding 4: the right action can carry the wrong content
+
+Choosing the action correctly isn't enough when the words themselves matter. "Where did I leave my keys?" was heard as "my teeth", so a search would look for the wrong thing. Of 7 spoken facts to remember, 3 had a wrong word: "locker code" became "local code", "2000 rupees" became "copies" and "blue pot" became "blue part". A sighted user would notice on a screen. A blind user would only find out later.
+
+This leads to a design rule for Phase 6: read each fact back before saving it. It also suggests reporting two numbers in the paper, whether the action was right and whether its content was right.
+
 ## 8. What someone's day could look like (planned features)
 
 These are illustrations of the finished design, not results.
@@ -324,7 +344,8 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 ## 10. Limitations
 
 - One laptop, one operating system. Results may not carry over to other hardware.
-- All speech so far is synthetic, clean and in one American English voice. Real accuracy will be lower.
+- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences and one room.
+- The 50 prompts overlap with the sentences used to develop the router, so 47 of 50 says more about speech recognition than about routing new requests.
 - Samples are small: 27 commands and 3 interruptions per run.
 - The router's test sentences came from the project itself, and the second set influenced the rules.
 - A 2B model makes mistakes that larger ones don't. Local processing is a trade, not a free gain.
@@ -336,8 +357,9 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 
 | Safe to claim now | Not yet |
 |---|---|
-| A voice assistant with a vision-capable 2B model runs in 2.6 GB of VRAM on a 4 GB laptop | It works well with real voices |
+| A voice assistant with a vision-capable 2B model runs in 2.6 GB of VRAM on a 4 GB laptop | Live conversation speed with real voices, or accuracy for other speakers and accents |
 | With synthetic speech, half of replies start within about 0.6 s and 95% within about 1.6 s | It helps blind users |
+| For one speaker, 94% of 50 recorded commands led to the right action despite a 9.5% word error rate | That the content of those commands was always right (it wasn't) |
 | Rules plus constrained output beat native tool calling on small tests with this model | Its routing accuracy on unseen requests |
 | Long quiet lead-ins cause empty transcripts in Moonshine base on this setup | Why that happens |
 | GPU idling roughly doubles the latency of short model calls after a 3 s gap on this laptop | The same on other GPUs |

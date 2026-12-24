@@ -100,6 +100,18 @@ def wer(ref: str, hyp: str) -> float:
     return d[-1] / max(len(r), 1)
 
 
+_SAME = {"colour": "color", "to-day": "today", "two thousand": "2000", "three": "3", "ten": "10", "twenty": "20"}
+
+
+def spoken(text: str) -> str:
+    """Fold spellings that sound the same, so '20' for 'twenty' isn't counted as a hearing error."""
+    # ponytail: covers the words in scripts/record_testset.py; use a full number normaliser for free text.
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", text.lower())
+    for a, b in _SAME.items():
+        text = re.sub(rf"\b{a}\b", b, text)
+    return text
+
+
 def ort_opts(threads: int):
     import onnxruntime as ort
 
@@ -521,19 +533,21 @@ def bench_voice_real() -> None:
 
     moon = Stt(MODELS / "moonshine-base", threads=4)
     moon.transcribe(clips[0][1])
-    m_times, m_errs = [], []
+    m_times, m_errs, m_norm = [], [], []
     for text, audio in clips:
         t0 = time.perf_counter()
         hyp = moon.transcribe(audio)
         m_times.append(ms(t0))
         m_errs.append(wer(text, hyp))
-    record("stt.real.moonshine-base", n=len(clips), ms=stats(m_times), wer=round(statistics.mean(m_errs), 3))
+        m_norm.append(wer(spoken(text), spoken(hyp)))
+    record("stt.real.moonshine-base", n=len(clips), ms=stats(m_times), wer=round(statistics.mean(m_errs), 3),
+           wer_norm=round(statistics.mean(m_norm), 3))
     del moon
 
     whisp = WhisperModel(str(MODELS / "whisper-base"), device="cpu", compute_type="int8", cpu_threads=4, num_workers=1)
     whisp.transcribe(clips[0][1], language="en", beam_size=1, vad_filter=False,
                      condition_on_previous_text=False, without_timestamps=True)
-    w_times, w_errs = [], []
+    w_times, w_errs, w_norm = [], [], []
     for text, audio in clips:
         t0 = time.perf_counter()
         segs, _ = whisp.transcribe(audio, language="en", beam_size=1, vad_filter=False,
@@ -541,7 +555,9 @@ def bench_voice_real() -> None:
         hyp = " ".join(s.text for s in segs)
         w_times.append(ms(t0))
         w_errs.append(wer(text, hyp))
-    record("stt.real.whisper-base-int8", n=len(clips), ms=stats(w_times), wer=round(statistics.mean(w_errs), 3))
+        w_norm.append(wer(spoken(text), spoken(hyp)))
+    record("stt.real.whisper-base-int8", n=len(clips), ms=stats(w_times), wer=round(statistics.mean(w_errs), 3),
+           wer_norm=round(statistics.mean(w_norm), 3))
 
 
 if __name__ == "__main__":

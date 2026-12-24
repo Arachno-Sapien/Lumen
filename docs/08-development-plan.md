@@ -43,7 +43,7 @@ Progress on 24 December 2026: Phase 0 is done. Phase 1 is built, and its open ch
 | Brain reload | Ollama, model already on disk | 3.3 s load, 136 ms first reply. The first load after installing Ollama took 33.7 s (one-time). | | pass |
 | Background load | Edge, IDE and others | 233 to 435 MB of NVIDIA VRAM used by other apps, about 15% CPU | | see D11 |
 
-Caveats are listed in section 6. The biggest one: the WER figures come from clean synthetic speech, so real microphone audio will score worse.
+Caveats are listed in section 6. The biggest one: the WER figures come from clean synthetic speech, so real microphone audio will score worse. It did: 9.5% on 50 real recordings (24 December 2026).
 
 ## 2. Decisions
 
@@ -67,6 +67,7 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 
 - Evidence: Whisper's encoder always processes a 30-second window. Measured times barely changed between a 1.7 s and a 6.9 s clip, so `small` costs 1.7 to 3.4 s for any short command. Moonshine handles variable-length audio. Base ran in 175 ms with the same 2.8% WER as Whisper `small` on the test clips. That's about 10 times faster at equal accuracy.
 - Rejected: Whisper `small` (too slow). Moonshine `tiny` (11.8% WER; one word wrong in every eight is too many for commands). Whisper on the GPU (it would need about 1 GB of CUDA libraries and would share the brain's VRAM, while Moonshine already meets the target on the CPU). Trimming whisper.cpp's `audio_ctx` is a known trick, but it hurts accuracy with stock models.
+- Real voice (24 December 2026): on 50 recordings from one speaker, Moonshine base had a WER of 9.5% and Whisper base about 9%, with Moonshine 8 times faster. That sits on the 10% line set for Phase 1. Moonshine stays, since switching to Whisper gains nothing. Moonshine v2 is the next candidate to compare on the same recordings.
 - Found later (24 December 2026): a long quiet stretch before speech makes Moonshine base return nothing. See docs/02. The pre-roll buffer was cut from 1.5 s to 480 ms, which took a synthetic rehearsal from 18 of 33 turns answered to 33 of 33.
 - Fallback: this Moonshine model is English-only. For Urdu, Hindi or Arabic, the `language` setting switches to Whisper `base` int8 (0.6 to 1.05 s). That's slower, but it works. Whisper loads only when that setting asks for it.
 - Revisit when: Moonshine v2 streaming models (package `moonshine-voice`) settle their Python API. They stream partial text during speech, which could remove the STT step from the latency budget almost entirely.
@@ -277,7 +278,7 @@ Exit: as in docs/06. Also, the search itself (frame to answer, without STT) take
 
 ### Phase 6: memory and reminders (3 days)
 
-Work: SQLite with FTS5, the `remember`, `recall`, `forget` and reminder handlers, confirmation for data-changing actions after image turns, and encryption at rest. Check first that the `sqlcipher3` Windows wheels work on Python 3.12; if not, use the documented fallback.
+Work: SQLite with FTS5, the `remember`, `recall`, `forget` and reminder handlers, reading every fact back before saving it (3 of 7 real spoken facts were transcribed with a wrong word, docs/09 Finding 4), confirmation for data-changing actions after image turns, and encryption at rest. Check first that the `sqlcipher3` Windows wheels work on Python 3.12; if not, use the documented fallback.
 
 Exit: as in docs/06.
 

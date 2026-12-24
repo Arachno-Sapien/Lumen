@@ -40,7 +40,7 @@ Native tool calling on 2B was unreliable (2 of 6 right), so a router handles act
 
 ### Speech to text: Moonshine base
 
-Whisper's encoder always processes 30 seconds of audio, however short the command. Measured, Whisper `small` took 1.7 to 3.4 s for every command, about the same for a 1.7 s clip and a 6.9 s clip. Moonshine processes only the audio it's given. Base matched Whisper `small`'s accuracy on the test clips (2.8% WER) at 175 ms.
+Whisper's encoder always processes 30 seconds of audio, however short the command. Measured, Whisper `small` took 1.7 to 3.4 s for every command, about the same for a 1.7 s clip and a 6.9 s clip. Moonshine processes only the audio it's given. Base matched Whisper `small`'s accuracy on the synthetic test clips (2.8% WER) at 175 ms. On 50 real recordings from one speaker it scored about the same as Whisper `base` (9.5% against about 9%) and was 8 times faster. The recordings were quiet, with peaks around 4% of full scale, but boosting them before transcription made no clear difference, so the app doesn't.
 
 One weakness showed up in Phase 1. When a clip starts with a long quiet stretch, Moonshine base returns an empty transcript: over two runs, 21 to 27 of 50 commands with 1.3 s of near-silence first, and 44 to 48 of 50 with light background noise. With 0.3 s or less it was 0 of 50, and at 0.5 s at most 1 of 50. The Moonshine paper says the models are trained on variable-length speech without zero-padding ([docs/10](10-references.md), ref 2), which would explain it, though we haven't tested that explanation. The app keeps 480 ms before speech for this reason.
 
@@ -103,12 +103,14 @@ Planned for Phase 7, not built. When `psutil.sensors_battery()` reports the lapt
 
 ## Measured numbers
 
-Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, with normal background apps running. The end-to-end, barge-in, idle CPU and RAM rows are from the running app on 24 December (raw logs in [results/](results/), reproduce with `scripts/experiments.py`). All speech is synthetic. Real-microphone numbers are the last open item in Phase 1.
+Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, with normal background apps running. The end-to-end, barge-in, idle CPU and RAM rows are from the running app on 24 December (raw logs in [results/](results/), reproduce with `scripts/experiments.py`). Speech is synthetic except in the two real-voice rows.
 
 | Stage | Target | Measured p50 | Measured p95 | Notes |
 |---|---|---|---|---|
 | VAD end-of-speech decision | 300 ms (silence timeout) | setting | | |
 | STT, Moonshine base, short command | under 350 ms | 175 ms | 186 ms | WER 2.8% (synthetic) |
+| STT, Moonshine base, real voice | WER about 10% | 109 to 129 ms | 186 to 438 ms | WER 9.5% (11.0% before folding spellings such as "twenty" and "20"), 95% interval 4 to 16%. 50 commands, one speaker, laptop mic. Whisper base: 9.0%, 1,008 to 1,077 ms. |
+| Right action from real voice | | 47 of 50 | | 94%, 95% interval 84 to 98% |
 | Router, rules | about 0 ms | under 1 ms | | JSON fallback: 182 ms p50 measured alone, about 450 ms median inside the running app |
 | LLM first token, text, cached prefix | under 300 ms | 21 ms | 22 ms | first ever load: 33.7 s, normal reload 3.3 s |
 | LLM first sentence complete | under 600 ms | 287 ms | 290 ms | 126 tokens/s |

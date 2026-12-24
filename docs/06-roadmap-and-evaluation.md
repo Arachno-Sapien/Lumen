@@ -33,7 +33,8 @@ Where it stands on 24 December 2026:
 | Router accuracy | 90% | 98.2% (107 of 109) and 90.5% (38 of 42), fresh test set pending |
 | Barge-in | 300 ms | fails: 410 to 457 ms |
 | Idle CPU | 5% | passes: 0.32% |
-| Word error rate on 50 real recordings | about 10% | pending |
+| Word error rate on 50 real recordings | about 10% | borderline pass: 9.5% (raw 11.0%), 95% interval 4 to 16%, one speaker |
+| Right action from those recordings | none set | 47 of 50 |
 | Wi-Fi off session | works | pending |
 
 ### Phase 2: eyes on the laptop
