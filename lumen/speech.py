@@ -7,6 +7,8 @@ from typing import AsyncIterator, Awaitable, Callable
 
 import numpy as np
 
+from lumen.audio import ort_options
+
 
 def piper_voice(models: Path, name: str, threads: int = 3) -> tuple[Callable[[str], np.ndarray], int]:
     """Load a Piper voice, "name" or "name:speaker", and return (synth, sample_rate)."""
@@ -23,11 +25,8 @@ def piper_voice(models: Path, name: str, threads: int = 3) -> tuple[Callable[[st
 
     settings = SynthesisConfig(speaker_id=speakers[speaker]) if speaker else None
     voice = PiperVoice.load(str(path))
-    opts = ort.SessionOptions()
-    opts.intra_op_num_threads = threads
-    opts.inter_op_num_threads = 1
     voice.session = ort.InferenceSession(
-        voice.session._model_path, opts, providers=["CPUExecutionProvider"]
+        voice.session._model_path, ort_options(threads), providers=["CPUExecutionProvider"]
     )
 
     def synth(text: str) -> np.ndarray:

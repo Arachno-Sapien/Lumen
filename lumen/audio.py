@@ -8,9 +8,10 @@ from typing import AsyncIterator, Callable
 import numpy as np
 
 
-def _ort_options(threads: int):
+def ort_options(threads: int):
     import onnxruntime as ort
 
+    ort.disable_telemetry_events()  # Windows may otherwise collect them for Microsoft
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = threads
     opts.inter_op_num_threads = 1
@@ -94,7 +95,7 @@ class Vad:
 
         self._sess = ort.InferenceSession(
             str(model_path),
-            _ort_options(threads),
+            ort_options(threads),
             providers=["CPUExecutionProvider"],
         )
         self.reset()
@@ -128,7 +129,7 @@ class Stt:
         import moonshine_onnx
         import onnxruntime as ort
 
-        opts = _ort_options(threads)
+        opts = ort_options(threads)
         model = moonshine_onnx.MoonshineOnnxModel(
             models_dir=str(model_dir), model_name="base"
         )
