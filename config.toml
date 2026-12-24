@@ -7,6 +7,8 @@
 # voice_interrupt = false       # true = talking over Lumen stops it. Headphones only: with speakers it hears itself
 voice = "en_GB-northern_english_male-medium"  # change with: uv run python -m lumen.voices
 # direction_style = "clock"     # "clock" | "words"
+# camera_fov = 70               # how wide the camera sees, in degrees
+# camera_faces_user = true      # laptop webcam: its left is your right. false = a camera pointing away from you
 # bind = "localhost"            # "localhost" | "lan" | "tailscale"
 
 # Optional OpenAI-compatible API brain (docs/08 D17). Leave provider = "ollama" to stay offline.

@@ -6,6 +6,8 @@ import re
 import secrets
 from typing import AsyncIterator
 
+import numpy as np
+
 from lumen.when import parse_when, say_when
 
 # The whole reply has to be a yes: "yes, but the code is 4513" isn't one.
@@ -55,6 +57,7 @@ class Memory:
         self._db.execute("PRAGMA secure_delete = ON")
         self._db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS facts USING fts5(text, created UNINDEXED, tokenize='porter unicode61')")
         self._db.execute("CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due TEXT NOT NULL, text TEXT NOT NULL)")
+        self._db.execute("CREATE TABLE IF NOT EXISTS objects (id INTEGER PRIMARY KEY, name TEXT NOT NULL, vector BLOB NOT NULL)")
 
     def close(self) -> None:
         self._db.close()
@@ -84,6 +87,7 @@ class Memory:
     def wipe(self) -> None:
         self._db.execute("DELETE FROM facts")
         self._db.execute("DELETE FROM reminders")
+        self._db.execute("DELETE FROM objects")
         self._db.execute("VACUUM")
         self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
@@ -99,6 +103,33 @@ class Memory:
 
     def done(self, rid: int) -> None:
         self._db.execute("DELETE FROM reminders WHERE id = ?", (rid,))
+
+    # Taught objects are stored as DINOv2 vectors. The name "" holds the background they must beat.
+
+    def save_object(self, name: str, vectors: np.ndarray, background: np.ndarray, keep: int = 200) -> None:
+        rows = [(name.lower(), v.astype(np.float16).tobytes()) for v in vectors] + [("", v.astype(np.float16).tobytes()) for v in background]
+        self._db.execute("DELETE FROM objects WHERE name = ?", (name.lower(),))
+        self._db.executemany("INSERT INTO objects (name, vector) VALUES (?, ?)", rows)
+        self._db.execute("DELETE FROM objects WHERE name = '' AND id NOT IN "
+                         "(SELECT id FROM objects WHERE name = '' ORDER BY id DESC LIMIT ?)", (keep,))
+
+    def object_vectors(self, name: str) -> np.ndarray:
+        rows = self._db.execute("SELECT vector FROM objects WHERE name = ?", (name.lower(),)).fetchall()
+        return np.array([np.frombuffer(b, np.float16) for (b,) in rows], np.float32).reshape(-1, 384)
+
+    def objects(self) -> list[str]:
+        return [n for (n,) in self._db.execute("SELECT DISTINCT name FROM objects WHERE name != '' ORDER BY name")]
+
+    def taught(self, name: str) -> str | None:
+        """Return the stored name for what the user said, ignoring "my" and a plural s."""
+        said = re.sub(r"^(?:my|the)\s+", "", name.lower().strip(" .?!"))
+        for n in self.objects():
+            if n.removesuffix("s") == said.removesuffix("s"):
+                return n
+        return None
+
+    def forget_object(self, name: str) -> None:
+        self._db.execute("DELETE FROM objects WHERE name = ?", (name.lower(),))
 
 
 async def _say(*sentences: str) -> AsyncIterator[str]:
@@ -163,11 +194,21 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
             def wipe() -> str:
                 mem.wipe()
                 _clear_history(deps)
-                return "Done. I've forgotten all your notes and reminders."
+                return "Done. I've forgotten all your notes, reminders and objects."
 
             _confirm(deps, wipe, "Okay, I'll keep everything.", _YES_WIPE)
-            yield "This deletes all your notes and reminders for good."
+            yield "This deletes all your notes, reminders and taught objects for good."
             yield "To go ahead, say: yes, forget everything."
+            return
+        known = mem.taught(target)
+        if known:
+
+            def unlearn() -> str:
+                mem.forget_object(known)
+                return f"I've forgotten what your {known} looks like."
+
+            _confirm(deps, unlearn, "Okay, I'll keep it.")
+            yield f"Shall I forget what your {known} looks like?"
             return
         found = mem.last() if target in ("that", "it", "this", "the last one") else next(iter(mem.search(arg, 1)), None)
         if found is None:

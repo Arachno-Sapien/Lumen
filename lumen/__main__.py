@@ -25,10 +25,12 @@ from lumen.bench import append_jsonl, vram_mb
 from lumen.brain import brain_from_config
 from lumen.config import Config, load, profile, version_at_least
 from lumen.devices import Camera, DeviceError, LaptopAudio, enter_pressed
+from lumen.find import Detector, Embedder
 from lumen.memory import Memory, stored_key, to_user, turn as memory_turn
 from lumen.router import route
 from lumen.safety import HAZARDS, asks_permission, guard
 from lumen.speech import Mouth, piper_voice
+from lumen.teach import Finder
 from lumen.vision import READ_PROMPT, encode, look_prompt, problem
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -150,8 +152,13 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         async for sentence in guard(text, deps.brain.reply(prompt, encode(img), 400 if reading else 200, said=text)):
             yield sentence
         return
-    if r.action == "find_object":
-        yield "I can't find objects yet."
+    if r.action in ("find_object", "guide", "teach"):
+        name = re.sub(r"^(?:my|the|a|an)\s+", "", r.arg, flags=re.I)
+        whose = "your" if re.search(r"\bmy\b", text, re.I) else "the"
+        f = deps.finder
+        steps = f.teach(name) if r.action == "teach" else (f.guide if r.action == "guide" else f.find)(name, whose)
+        async for sentence in steps:
+            yield sentence
         return
     if r.action in ("remember", "recall", "list_facts", "forget", "remind", "list_reminders"):
         async for sentence in memory_turn(r.action, r.arg, text, deps, datetime.now()):
@@ -248,6 +255,7 @@ async def run_loop(debug: bool = False) -> None:
             audio = LaptopAudio()
             brain = brain_from_config(cfg, client)
             memory = Memory(MEMORY_DB, stored_key())
+            finder = Finder(camera, Detector(MODELS), Embedder(MODELS), memory, client, prof["brain"], cfg)
 
             if cfg.provider == "openai":
                 print(f"Cloud chat active: {cfg.api_model} via {cfg.api_base} (images stay local={not cfg.cloud_images}).")
@@ -278,6 +286,7 @@ async def run_loop(debug: bool = False) -> None:
                 model=prof["brain"],
                 camera=camera,
                 memory=memory,
+                finder=finder,
                 cloud_memory=cfg.cloud_memory,
                 pending=None,
                 pending_until=0.0,
@@ -402,6 +411,8 @@ async def run_loop(debug: bool = False) -> None:
                     await asyncio.sleep(5)
 
             reminder_task = asyncio.create_task(speak_reminders())
+            for net in (finder.detector.net, finder.embedder.net):  # compile now, so the first search doesn't wait
+                loop.run_in_executor(None, net.load)
             print("Listening (say wake word or press Enter, Ctrl+C to quit)...")
             async for utt in ears.utterances(audio.frames()):
                 # The user stopped talking before the end-of-speech silence, which counts as latency.

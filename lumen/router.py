@@ -21,6 +21,8 @@ ACTIONS = (
     "look",
     "read_text",
     "find_object",
+    "guide",
+    "teach",
     "remember",
     "recall",
     "list_facts",
@@ -162,6 +164,16 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
         ),
         "date",
         _const(""),
+    ),
+    (
+        re.compile(r"\b(?:guide\s+me\s+to|keep\s+looking\s+for|tell\s+me\s+when\s+you\s+see|help\s+me\s+reach)\s+\S", re.I),
+        "guide",
+        _extract_after(r"(?:guide\s+me\s+to|keep\s+looking\s+for|tell\s+me\s+when\s+you\s+see|help\s+me\s+reach)\s+(?:my\s+|the\s+|a\s+)?(.+)$"),
+    ),
+    (
+        re.compile(r"^\W*(?:this\s+is|these\s+are|learn|learn\s+what)\s+my\s+\S", re.I),
+        "teach",
+        _extract_after(r"\bmy\s+(.+?)(?:\s+looks?\s+like)?\W*$"),
     ),
     # Reminders and stored notes. Questions about a memory come before the rule that saves one.
     (re.compile(r"\b(?:what|which|list|read|any|tell)\b.*\breminders\b", re.I), "list_reminders", _const("")),

@@ -36,6 +36,8 @@ class Config:
     voice_interrupt: bool = False
     voice: str = ""  # "" uses the profile's voice
     direction_style: str = "clock"
+    camera_fov: int = 70  # horizontal, in degrees
+    camera_faces_user: bool = True
     bind: str = "localhost"
     provider: str = "ollama"
     api_base: str = ""
