@@ -1,4 +1,4 @@
-"""Laptop microphone, speaker, bounded queue helper, and push-to-talk key check."""
+"""Laptop microphone, speaker, webcam, bounded queue helper, and push-to-talk key check."""
 
 import asyncio
 import threading
@@ -124,3 +124,52 @@ class LaptopAudio:
         if self._out is not None:
             self._out.close()
             self._out = self._out_rate = None
+
+
+class Camera:
+    """Webcam that opens on the first request and closes after idle_s, so its light means it's in use."""
+
+    def __init__(self, index: int = 0, idle_s: float = 60.0) -> None:
+        self._index = index
+        self._idle_s = idle_s
+        self._cap = None
+        self._lock = threading.Lock()
+        self._timer: asyncio.TimerHandle | None = None
+
+    async def frame(self) -> np.ndarray:
+        """Return one fresh BGR frame."""
+        if self._timer is not None:
+            self._timer.cancel()
+        try:
+            return await asyncio.to_thread(self._grab)
+        finally:
+            loop = asyncio.get_running_loop()
+            self._timer = loop.call_later(self._idle_s, lambda: loop.run_in_executor(None, self.close))
+
+    def _grab(self) -> np.ndarray:
+        import cv2
+
+        with self._lock:
+            if self._cap is None:
+                cap = cv2.VideoCapture(self._index, cv2.CAP_DSHOW)
+                if not cap.isOpened():
+                    cap.release()
+                    raise DeviceError("The camera could not open. Check that no other app is using it.")
+                self._cap = cap
+                skip = 15  # auto-exposure needs about half a second of frames
+            else:
+                skip = 4  # drop frames buffered since the last request
+            for _ in range(skip):
+                self._cap.grab()
+            ok, img = self._cap.read()
+            if not ok:
+                self._cap.release()
+                self._cap = None
+                raise DeviceError("The camera stopped sending pictures.")
+            return img
+
+    def close(self) -> None:
+        with self._lock:
+            if self._cap is not None:
+                self._cap.release()
+                self._cap = None

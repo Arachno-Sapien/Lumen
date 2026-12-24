@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from lumen.__main__ import handle, strip_wake
+from lumen.devices import DeviceError
 
 
 class Deps:
@@ -33,8 +34,42 @@ def test_noise_transcript_ignored():
     assert run("", d) == [] and run(" a ", d) == [] and d.brain_calls == 0
 
 
-def test_camera_actions_not_yet():
-    assert run("Where did I leave my keys?", Deps()) == ["I can't use the camera yet."]
+class FakeCamera:
+    def __init__(self, img=None):
+        self.img, self.closed = img, False
+
+    async def frame(self):
+        if self.img is None:
+            raise DeviceError("The camera could not open.")
+        return self.img
+
+    def close(self):
+        self.closed = True
+
+
+def test_look_sends_the_picture_and_reports_problems():
+    sent = []
+
+    class Seeing(Deps):
+        def __init__(self, img):
+            super().__init__()
+            self.camera = FakeCamera(img)
+
+            class B:
+                async def reply(_, text, image_b64=None, max_tokens=200):
+                    sent.append((text, image_b64))
+                    yield "A red mug."
+
+            self.brain = B()
+
+    bright = np.random.default_rng(0).integers(100, 255, (480, 640, 3), np.uint8)
+    assert run("What am I holding?", Seeing(bright)) == ["A red mug."]
+    assert "What am I holding?" in sent[0][0] and sent[0][1]
+    assert "dark" in run("What am I holding?", Seeing(bright // 40))[0]
+    assert run("What am I holding?", Seeing(None)) == ["The camera could not open."]
+    assert len(sent) == 1
+    d = Seeing(bright)
+    assert run("Stop looking.", d) == ["The camera is off."] and d.camera.closed
 
 
 def test_time_is_answered_locally():

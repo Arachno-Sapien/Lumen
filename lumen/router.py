@@ -22,6 +22,7 @@ ACTIONS = (
     "read_text",
     "find_object",
     "remember",
+    "stop_looking",
     "chat",
 )
 
@@ -97,6 +98,11 @@ def _full(text: str) -> str:
 
 # Narrow, high-precision rules. Ambiguous inputs fall through to llm_route.
 _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
+    (
+        re.compile(r"\b(?:stop\s+(?:looking|watching)|(?:turn\s+off|close|switch\s+off)\s+(?:the|your)\s+camera)\b", re.I),
+        "stop_looking",
+        _const(""),
+    ),
     # Pause / resume before stop so "stop listening" routes to pause.
     (
         re.compile(
@@ -152,6 +158,8 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
         "date",
         _const(""),
     ),
+    # Asking about a memory is a question, not something to save.
+    (re.compile(r"^\s*(?:(?:do|did|can)\s+you\s+(?:still\s+)?remember|remember\s+when)\b", re.I), "chat", _full),
     # Remember: instruction at start (excluding questions/stories) or trailing ", remember (it|that)".
     (
         re.compile(
@@ -188,7 +196,7 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
         re.compile(
             r"\b(?:where\s+did\s+i\s+(?:leave|put)\s+my|where(?:'s|\s+is|\s+are)\s+my\b|"
             r"have\s+you\s+(?:seen|spotted)\s+my\b|(?:help\s+me\s+|can\s+you\s+)?(?:find|locate|look\s+for)\s+my\b|"
-            r"\bfind\s+my\b|\bspot\s+my\b|\bis\s+my\b.*\b(?:here|around|anywhere|somewhere|on\s+the)\b)",
+            r"\bwhere\s+my\s+\w+(?:\s+\w+)?\s+(?:is|are|went)\b|\bfind\s+my\b|\bspot\s+my\b|\bis\s+my\b.*\b(?:here|around|anywhere|somewhere|on\s+the)\b)",
             re.I,
         ),
         "find_object",
@@ -199,7 +207,7 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
         re.compile(
             r"\b(?:in\s+front\s+of\s+me|what\s+am\s+i\s+holding|what\s+colou?r\s+is\s+this|"
             r"describe\s+(?:the\s+scene|what\s+you\s+see)|look\s+at\s+this|"
-            r"does\s+this\s+\w+\s+look\s+\w+|what\s+does\s+my\s+desk\s+look\s+like)\b",
+            r"does\s+this\s+\w+\s+look\s+\w+|(?:is\s+it\s+safe\s+to|can\s+i)\s+(?:cross|walk|step|sit)|in\s+my\s+way|what\s+does\s+my\s+desk\s+look\s+like)\b",
             re.I,
         ),
         "look",

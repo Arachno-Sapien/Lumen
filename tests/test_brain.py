@@ -19,6 +19,11 @@ def test_split_handles_question_and_exclaim():
     ]
 
 
+def test_split_speaks_printed_text_line_by_line():
+    label = ["Amoxicillin 500 mg\nTake one capsule three times a day\n", "Exp 08/2027"]
+    assert list(split_sentences(label)) == ["Amoxicillin 500 mg", "Take one capsule three times a day", "Exp 08/2027"]
+
+
 def test_split_never_emits_empty():
     assert list(split_sentences(["", "   "])) == []
 

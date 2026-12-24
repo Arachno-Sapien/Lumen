@@ -24,9 +24,11 @@ from lumen.audio import Ears, Endpointer, Vad, WakeWord, default_wakeword_path, 
 from lumen.bench import append_jsonl, vram_mb
 from lumen.brain import brain_from_config
 from lumen.config import Config, load, profile, version_at_least
-from lumen.devices import DeviceError, LaptopAudio, enter_pressed
+from lumen.devices import Camera, DeviceError, LaptopAudio, enter_pressed
 from lumen.router import route
+from lumen.safety import guard
 from lumen.speech import Mouth, piper_voice
+from lumen.vision import READ_PROMPT, encode, look_prompt, problem
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "data" / "models"
@@ -117,14 +119,33 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         now = datetime.now()
         yield f"Today is {now.strftime('%A, %B')} {now.day}, {now.year}."
         return
-    if r.action in ("look", "read_text", "find_object"):
-        yield "I can't use the camera yet."
+    if r.action == "stop_looking":
+        deps.camera.close()
+        yield "The camera is off."
+        return
+    if r.action in ("look", "read_text"):
+        reading = r.action == "read_text"
+        try:
+            img = await deps.camera.frame()
+        except DeviceError as e:
+            yield str(e)
+            return
+        bad = problem(img, reading)
+        if bad:
+            yield bad
+            return
+        prompt = READ_PROMPT if reading else look_prompt(text)
+        async for sentence in guard(text, deps.brain.reply(prompt, encode(img), 400 if reading else 200)):
+            yield sentence
+        return
+    if r.action == "find_object":
+        yield "I can't find objects yet."
         return
     if r.action == "remember":
         yield "I can't remember things yet."
         return
 
-    async for sentence in deps.brain.reply(text):
+    async for sentence in guard(text, deps.brain.reply(text), camera=False):
         yield sentence
 
 
@@ -195,6 +216,7 @@ async def run_loop(debug: bool = False) -> None:
     prof = profile(cfg)
     threads = prof["threads"]
 
+    camera = Camera()
     async with httpx.AsyncClient(base_url=OLLAMA, timeout=60.0) as client:
         try:
             await _check_ollama(client, cfg, prof)
@@ -233,6 +255,7 @@ async def run_loop(debug: bool = False) -> None:
                 brain=brain,
                 client=client,
                 model=prof["brain"],
+                camera=camera,
                 paused=False,
                 last_route="chat",
                 last_route_ms=0.0,
@@ -337,6 +360,7 @@ async def run_loop(debug: bool = False) -> None:
                     await asyncio.gather(turn_task, return_exceptions=True)
                 turn_task = asyncio.create_task(process_utterance(utt, speech_end))
         finally:
+            camera.close()
             await release_brain(client, prof["brain"])
 
 

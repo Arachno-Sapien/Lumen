@@ -25,7 +25,7 @@ SYSTEM = (
 OFFLINE_REPLY = "I can't reach my language model right now."
 FALLBACK_NOTE = "The online model isn't answering, so I'm using the local one."
 
-_TERM_RE = re.compile(r"[.!?](?=\s|$)")
+_TERM_RE = re.compile(r"[.!?](?=\s|$)|\n")
 
 
 class _SentenceBuffer:
@@ -116,7 +116,7 @@ class Brain:
         else:
             self.history.clear()
 
-    async def _stream_ollama(self, text: str, image_b64: str | None) -> AsyncIterator[str]:
+    async def _stream_ollama(self, text: str, image_b64: str | None, max_tokens: int = 200) -> AsyncIterator[str]:
         user_msg: dict = {"role": "user", "content": text}
         if image_b64:
             user_msg["images"] = [image_b64]
@@ -125,7 +125,7 @@ class Brain:
             "messages": [{"role": "system", "content": SYSTEM}, *self.history, user_msg],
             "stream": True,
             "keep_alive": self.keep_alive,
-            "options": {"num_ctx": 4096, "num_predict": 200, "temperature": 0.3},
+            "options": {"num_ctx": 4096, "num_predict": max_tokens, "temperature": 0.3},
         }
         url = "/api/chat" if str(self.client.base_url) else "http://127.0.0.1:11434/api/chat"
         async with self.client.stream("POST", url, json=body) as resp:
@@ -138,7 +138,7 @@ class Brain:
                 if delta:
                     yield delta
 
-    async def _stream_openai(self, text: str, image_b64: str | None) -> AsyncIterator[str]:
+    async def _stream_openai(self, text: str, image_b64: str | None, max_tokens: int = 200) -> AsyncIterator[str]:
         if image_b64:
             content: str | list[dict] = [
                 {"type": "text", "text": text},
@@ -150,7 +150,7 @@ class Brain:
             "model": self.model,
             "messages": [{"role": "system", "content": SYSTEM}, *self.history, {"role": "user", "content": content}],
             "stream": True,
-            "max_tokens": 200,
+            "max_tokens": max_tokens,
             "temperature": 0.3,
             "stream_options": {"include_usage": True},
         }
@@ -204,10 +204,10 @@ class Brain:
         finally:
             await stream_cm.__aexit__(None, None, None)
 
-    async def reply(self, text: str, image_b64: str | None = None) -> AsyncIterator[str]:
+    async def reply(self, text: str, image_b64: str | None = None, max_tokens: int = 200) -> AsyncIterator[str]:
         if self.provider == "openai" and image_b64 and not self.allow_images:
             if self.fallback is not None:
-                async for sentence in self.fallback.reply(text, image_b64):
+                async for sentence in self.fallback.reply(text, image_b64, max_tokens):
                     yield sentence
                 return
             yield OFFLINE_REPLY
@@ -216,7 +216,8 @@ class Brain:
         self.last_usage = None
         sb = _SentenceBuffer()
         collected: list[str] = []
-        stream = self._stream_openai(text, image_b64) if self.provider == "openai" else self._stream_ollama(text, image_b64)
+        start = self._stream_openai if self.provider == "openai" else self._stream_ollama
+        stream = start(text, image_b64, max_tokens)
 
         try:
             async for delta in stream:
@@ -230,7 +231,7 @@ class Brain:
             if not collected:
                 if self.provider == "openai" and self.fallback is not None:
                     yield FALLBACK_NOTE
-                    async for s in self.fallback.reply(text, image_b64):
+                    async for s in self.fallback.reply(text, image_b64, max_tokens):
                         yield s
                 else:
                     yield OFFLINE_REPLY
