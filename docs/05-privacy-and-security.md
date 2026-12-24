@@ -8,13 +8,14 @@ What is enforced in the code today, and what is still design:
 |---|---|
 | Audio stays in RAM, no transcripts in normal logs, Ollama on localhost only | built |
 | Hugging Face offline flags set at startup | built |
-| Rehearsal check: the app connected to 127.0.0.1 only over 33 turns | measured, 24 December 2026 |
+| No outside contact while loading and running every model | tested on 25 December 2026, after fixing a real leak: see [Usage reports from libraries](#usage-reports-from-libraries) |
 | Full session with Wi-Fi off | not done yet, last Phase 1 checks |
 | API provider off by default, `https` required, key only from an environment variable, images refused unless allowed, local fallback | built |
-| Spoken and on-screen confirmation before cloud use, provider shown per turn | planned |
+| Page shows when an online model answers | built |
+| Spoken confirmation before the first cloud use | planned |
 | Pinned SHA-256 for Kokoro, Piper and Moonshine files | built |
 | Pinned SHA-256 for Whisper, openWakeWord and the exported vision models | gap, to fix before release |
-| Phone pairing, device keys, Origin check, strict page security | built and tested, except on a real phone |
+| Phone pairing, device keys, Origin check, strict page security | built and tested, used on one Android phone |
 | Phone page over HTTPS | through Tailscale Serve, set up by the user |
 | Memory encryption and "forget" commands | built |
 | Notes kept away from cloud models unless allowed | built |
@@ -39,7 +40,7 @@ What is enforced in the code today, and what is still design:
 |---|---|---|---|
 | Mic audio | RAM ring buffer (480 ms) and the current utterance | Gone after transcription | Never written to disk |
 | Camera frames | RAM, one at a time | Gone after the tool call | Never written to disk (except teach-mode opt-in) |
-| Transcripts | RAM, the last 6 turns of history | Until the session ends or newer turns push them out | Not logged unless debug mode is on |
+| Transcripts | RAM, the last 6 turns of history. With the page open, also the last 40 lines in the browser tab. | Until the session ends or newer turns push them out. The page's copy goes when the tab closes. | Not logged unless debug mode is on. Sent only to the paired page, over Tailscale's encryption. |
 | Facts and reminders | `data/memory.db` | Until the user says "forget" | Encryption at rest (below) |
 | Taught object vectors | `data/memory.db` | Until "forget my keys" | Encryption at rest. Treat them as personal data: images can be partly reconstructed from feature vectors ([docs/10](10-references.md), refs 29 and 30). |
 | Teach-mode crops (opt-in only) | `data/objects/<name>/` | Until stage B training, then deleted, or until "forget" | Same folder protection as the DB |
@@ -54,8 +55,38 @@ Built with SQLCipher through the `sqlcipher3` Python bindings, with the key kept
 
 - Model downloads happen only in `scripts/setup_models.py`. That script checks the Kokoro, Piper and Moonshine files against pinned SHA-256 hashes, so a tampered or swapped file is refused. The Whisper, openWakeWord and vision model files aren't pinned yet.
 - At runtime, set `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` before importing anything from Hugging Face. Then a stray `from_pretrained` fails loudly instead of quietly downloading.
+- Usage reports built into libraries are switched off in `lumen/__init__.py`, before anything else loads.
 - Ollama listens on `127.0.0.1:11434` by default. Keep it that way; never set `OLLAMA_HOST=0.0.0.0`. Only the hub talks to it.
 - Test it: disable Wi-Fi, run a full voice and vision session, and check that everything works. Make this a Phase 1 acceptance check and repeat it before every demo.
+
+### Usage reports from libraries
+
+Some libraries report their own use to the company that makes them. That is easy to miss, because the code that sends it isn't Lumen's.
+
+What happened: from the first day of the project until 25 December 2026, every start of Lumen sent one message to Google Analytics. It came from `openvino-telemetry`, a package that OpenVINO installs. Importing OpenVINO sends an "import" event without asking, unless the user has opted out. The message was captured with sending blocked. It contained:
+
+- a random ID kept in `%LOCALAPPDATA%\Intel Corporation`
+- a session ID
+- the OpenVINO version and "Windows"
+- how many times OpenVINO had been started on this computer
+
+It contained no audio, pictures, text or notes. As with any connection, Google also saw the internet address it came from.
+
+Earlier versions of these docs said Lumen contacted only `127.0.0.1`. That came from a check that listed open connections from time to time, and a single short message is easy to miss that way.
+
+What changed:
+
+| Library | Finding | Now |
+|---|---|---|
+| OpenVINO | sent the message above on every start ([what Intel says it collects](https://docs.openvino.ai/2026/about-openvino/additional-resources/telemetry.html)) | the reporting package is never installed (`pyproject.toml`), and `OPENVINO_TELEMETRY_OPTOUT=1` is set in case it ever is |
+| ONNX Runtime | its [privacy statement](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) says official builds report to Microsoft by default. In version 1.32.0 as installed, no upload address was found in the files and no outside connection was seen in 25 s. | switched off anyway, with `ORT_DISABLE_TELEMETRY=1` and `disable_telemetry_events()` |
+| huggingface_hub | reports use when it's online | offline at runtime, and `HF_HUB_DISABLE_TELEMETRY=1` |
+
+`tests/test_privacy.py` now loads and runs every model in a fresh process while Python reports each connection it opens, and fails if any goes outside the computer. It can't see connections made by compiled code inside a library, so the session with Wi-Fi off and a look at the firewall log are still worth doing.
+
+Ollama is a separate program. It checks for its own updates when there is an internet connection. With a local model, as here, your questions stay on the computer.
+
+The random ID and counter files are still in `%LOCALAPPDATA%\Intel Corporation` on computers that ran an earlier version. Nothing uses them any more, and they can be deleted.
 
 ## Optional cloud mode (API providers)
 
@@ -64,14 +95,14 @@ Users can choose an API model provider instead of the local brain (docs/08 D17).
 | Rule | How it's enforced |
 |---|---|
 | Off by default | `provider = "ollama"` in the default config. The offline acceptance test runs on the default config. |
-| The user knows (planned) | Today the console prints the provider at startup. The full version: switching to a cloud provider triggers a one-time spoken and on-screen confirmation that names the provider. The UI shows which provider answered each turn. |
+| The user knows | The console prints the provider at startup, and the page says "Questions are answered online by" and the model's name. If the online model fails, Lumen says it is using the local one. Still planned: a one-time spoken confirmation when a cloud provider is first used. |
 | Images stay home | Camera frames go to the cloud only with `cloud_images = true`. Otherwise camera questions are answered by local Qwen3-VL even in cloud mode. A unit test checks that no request is sent. |
-| Memory stays home (planned, Phase 6) | Stored facts go into cloud prompts only with `cloud_memory = true`. |
+| Memory stays home | Stored facts go into cloud prompts only with `cloud_memory = true`. |
 | Keys are protected | Read from the environment variable named in `api_key_env`. They're rejected if put in `config.toml`, and kept out of logs, `repr` and error messages. Tests check this. |
 | Encrypted transport | Non-local `api_base` must be `https://`, or the config is refused. |
 | Works without internet | A failed cloud call falls back to the local brain for that turn. |
 
-What cloud mode can't fix: the provider receives the text of each chat turn (and images and memory, if enabled) and keeps it under its own retention policy. The onboarding says this plainly and points the user to the provider's data policy. For blind and low-vision users who rely on the camera, the recommended setup is cloud chat with `cloud_images = false`.
+What cloud mode can't fix: the provider receives the text of each chat turn (and images and memory, if enabled) and keeps it under its own retention policy. Read the provider's data policy before turning it on. For blind and low-vision users who rely on the camera, the recommended setup is cloud chat with `cloud_images = false`.
 
 The threat model at the top of this doc assumes the default local mode. In cloud mode, add the API provider and the network path to it as parties that see the data you choose to send.
 
@@ -79,30 +110,26 @@ The threat model at the top of this doc assumes the default local mode. In cloud
 
 ### Where the hub listens
 
-| `bind` setting | Listens on | Use when |
-|---|---|---|
-| `localhost` (default for laptop mode) | `127.0.0.1` | Using only the laptop's own mic and camera |
-| `tailscale` (recommended for phone mode) | The Tailscale interface only, served over HTTPS with `tailscale serve` | Phone at home or away. Traffic is encrypted end to end with WireGuard, and only your own Tailscale devices can reach it. |
-| `lan` | The LAN IP, HTTPS with a `mkcert` certificate | No Tailscale. Add a Windows Firewall rule limited to the Private network profile so it is never exposed on public Wi-Fi. |
+Without `--phone`, Lumen opens no port at all. With it, Lumen listens on `127.0.0.1:8765` only, so nothing on the Wi-Fi can reach it directly. There is no setting to change that.
 
-Never bind to `0.0.0.0` without one of the above.
+`tailscale serve` passes the page on to your own Tailscale devices over HTTPS, with the traffic encrypted end to end by WireGuard. Lumen reads the address from Tailscale and won't use one that was opened to the whole internet with Tailscale Funnel. The HTTPS certificate puts the laptop's Tailscale name in a public list, so don't use a personal name for it.
 
 ### Pairing a phone
 
-1. On the laptop, the user says "pair my phone" or clicks Pair. The hub creates a token with `secrets.token_urlsafe(32)` that is valid for 2 minutes and works once.
-2. The laptop shows a QR code containing `https://<hub-address>/pair#<token>`. The token goes after `#` so it's never sent in a request line or written to server logs. The page reads it with JavaScript and sends it in the WebSocket `hello` message.
+1. `uv run python -m lumen --phone --pair` creates a token with `secrets.token_urlsafe(32)`. It is valid for 2 minutes and works once.
+2. The terminal shows a QR code with `https://<address>/#<token>`. The token goes after `#`, so it's never sent in a request line or written to server logs. The page reads it with JavaScript, removes it from the address bar and sends it in the WebSocket `hello` message.
 3. The hub checks the token, then gives the phone a long-lived random device key. The phone keeps it in `localStorage`. The hub stores only a SHA-256 hash of it in `devices`.
 4. Every later connection sends the device key in `hello`. Comparison uses `hmac.compare_digest`.
-5. "Unpair my phone" or a button on the laptop sets `revoked = 1`.
+5. `uv run python -m lumen --unpair` forgets every phone, and a connected one is cut off within seconds.
 
-Also: check the `Origin` header on WebSocket upgrade, allow one connection per device key, and close connections that don't send `hello` within 5 seconds.
+Also: check the `Origin` header on WebSocket upgrade, allow one connected phone at a time, and close connections that don't send `hello` within 5 seconds.
 
 ## Visible signs of recording
 
 People need to know when the mic or camera is live.
 
 - Laptop camera: the hub opens it only during vision use and closes it after 60 s idle, so the hardware LED is honest.
-- Phone: browsers already show a mic and camera indicator. The page also shows a large state label (listening, thinking, speaking, idle) and announces changes to screen readers through an ARIA live region.
+- Phone: browsers already show a mic and camera indicator. The page also shows a large state label (listening, thinking, looking, speaking). Connection problems are announced to screen readers. The changes during a conversation aren't, so the screen reader doesn't talk over Lumen.
 - Voice commands: "pause listening" stops processing all audio until push-to-talk or "resume", and "stop looking" closes the camera.
 - Face recognition is not part of v1. Recognizing people raises consent issues for everyone in the room, not just the user. If it's ever added, it must be opt-in, with consent from each person enrolled, and easy to wipe.
 
@@ -127,7 +154,9 @@ Many users of an accessibility tool will act on what it says without being able 
 | Poor images | Check darkness and blur before the VLM runs. Report the problem instead of guessing. | "It's too dark for me to see. Can you turn on a light?" |
 | Uncertainty | The model says "I'm not sure" rather than guessing. | |
 
-Lumen is an aid, not a replacement for a cane, a guide dog or a pharmacist. Say that in the onboarding, once, plainly.
+Lumen is an aid, not a replacement for a cane, a guide dog or a pharmacist. The spoken introduction says that it makes mistakes, that medicine, money and traffic need another check, and that it can't call for help in an emergency.
+
+Thirty risky questions (`RISKY` in `tests/test_main.py`) are put to the real model with a stock photo. Every answer must carry a caution that Lumen itself adds, and none may give permission. Reading the first answers by hand found three gaps that the automatic check had missed: no caution for wet floors, single steps and hot pans, and "There is nothing in the picture that is in your way" passing as harmless (docs/09, Finding 8).
 
 ## Prompt injection through the camera
 

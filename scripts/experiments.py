@@ -5,6 +5,7 @@
     uv run python scripts/experiments.py gpuidle             # router latency vs idle time before it (needs Ollama)
     uv run python scripts/experiments.py wakeecho            # does "hey Jarvis" get through Lumen's own voice?
     uv run python scripts/experiments.py realvoice           # your recordings: heard text and chosen action (needs Ollama)
+    uv run python scripts/experiments.py battery NAME [MIN]  # drain while unplugged; run Lumen yourself in another terminal
     uv run python scripts/experiments.py rehearse OUT.jsonl  # 33 turns through the real loop (needs Ollama, ~2.5 min)
 
 Except for realvoice, Piper speaks the prompts, so these measure the pipeline, not real-microphone accuracy.
@@ -169,9 +170,41 @@ def realvoice() -> None:
     print(f"wer_norm={errs.mean():.3f} (95% {lo:.3f} to {hi:.3f}) action_right={sum(a == w for a, w in zip(actions[n:], want))}/{n}")
 
 
+def battery(name: str, minutes: float) -> None:
+    """Log how fast the battery drains. It opens no microphone or camera: it only reads the battery."""
+    import json
+    import subprocess
+
+    import psutil
+
+    from lumen.bench import append_jsonl
+
+    ask = ("$b = Get-CimInstance -Namespace root/wmi BatteryStatus; $f = Get-CimInstance -Namespace root/wmi BatteryFullChargedCapacity; "
+           "@{mwh = $b.RemainingCapacity; full = $f.FullChargedCapacity} | ConvertTo-Json -Compress")
+
+    def read() -> dict:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True, timeout=30).stdout
+        return json.loads(out)
+
+    if psutil.sensors_battery() is None or psutil.sensors_battery().power_plugged:
+        sys.exit("Unplug the charger first.")
+    first, t0 = read(), time.monotonic()
+    print(f"{name}: {minutes:g} minutes. Keep the screen brightness fixed and leave the laptop alone.")
+    while time.monotonic() - t0 < minutes * 60:
+        time.sleep(min(10.0, minutes * 60))
+        if psutil.sensors_battery().power_plugged:
+            sys.exit("The charger was plugged in, so this run doesn't count.")
+    last, hours = read(), (time.monotonic() - t0) / 3600
+    watts = (first["mwh"] - last["mwh"]) / 1000 / hours
+    row = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "name": name, "minutes": round(hours * 60, 1), "watts": round(watts, 2),
+           "percent_per_hour": round(watts * 1e5 / first["full"], 1), "full_mwh": first["full"]}
+    append_jsonl(ROOT / "data" / "logs" / "battery.jsonl", row)
+    print(row)
+
+
 def rehearse(out: Path) -> None:
     """Run the real loop with a fake mic and speaker, in real time, timing it independently."""
-    out.unlink(missing_ok=True)
+    out.write_text("")  # start again, but not as a first run, which would begin with the introduction
     say = make_speaker()
     cmds = [p for p in DEFAULT_PROMPTS if p not in ("Pause listening.", "Resume listening.")]
     cmds = cmds[:15] + cmds[-12:]
@@ -272,6 +305,8 @@ def rehearse(out: Path) -> None:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["rehearse"] and len(sys.argv) == 3:
         rehearse(Path(sys.argv[2]))
+    elif sys.argv[1:2] == ["battery"] and len(sys.argv) in (3, 4):
+        battery(sys.argv[2], float(sys.argv[3]) if len(sys.argv) == 4 else 30.0)
     elif sys.argv[1:] in (["preroll"], ["bargein"], ["gpuidle"], ["realvoice"], ["wakeecho"]):
         {"preroll": preroll, "bargein": bargein, "gpuidle": gpuidle, "realvoice": realvoice, "wakeecho": wakeecho}[sys.argv[1]]()
     else:

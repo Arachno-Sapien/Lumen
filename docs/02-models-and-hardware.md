@@ -95,11 +95,11 @@ The profile in `config.toml` picks a row. Profiles live in code as one dict, not
 
 ### Battery modifier
 
-Planned for Phase 7, not built. When `psutil.sensors_battery()` reports the laptop is unplugged, these changes would apply on top of the profile. The wake word rule is a hypothesis: idle listening measured only 0.33% CPU with the wake word on (0.04% without). Phase 7 measures real battery drain before this rule is kept (docs/08 D15).
+Built in Phase 7, except for the wake word rule. `psutil.sensors_battery()` is read whenever one of these is used, so unplugging takes effect at once. The wake word stays on for now: idle listening measured only 0.33% CPU with it and 0.04% without, and the drain test that decides this rule (docs/08 D15) needs an unplugged laptop: `uv run python scripts/experiments.py battery NAME`.
 
 | Setting | On AC | On battery |
 |---|---|---|
-| Wake word | on | off, push-to-talk only (pending the Phase 7 measurement) |
+| Wake word | on | on. Turning it off is undecided until the drain test. |
 | Ollama `keep_alive` | -1 (always loaded) | 10m |
 | Guide mode frame rate | 2 fps | 1 fps |
 | Vision model idle unload | 5 min | 1 min |
@@ -121,7 +121,7 @@ Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, w
 | End-to-end voice (stop talking to first audio) | under 1.5 s | 600 and 605 ms | 1,616 and 1,593 ms | 24 December 2026, two runs of 27 synthetic commands through the real loop, including the 300 ms silence. Chat replies alone: about 1.0 to 1.7 s. Real mic still to do |
 | Barge-in, start of speech to silence | under 300 ms | 414 and 454 ms | | talking over Lumen, headphone mode only. Synthetic, three runs of 3 (410 to 483 ms). Over target. On speakers the default is Enter or the wake word (docs/09, Finding 5) |
 | VLM fresh image, first token | | about 850 ms | 912 ms | image prefill about 780 ms |
-| `look` and `read_text` end to end | under 4 s | 2.3 s | 2.7 s (longest of 9) | synthetic voice, stock photo, without the time to open a camera |
+| `look` and `read_text` end to end | under 4 s | 1.9 to 2.3 s | 2.7 s (longest of 18) | two rehearsals, synthetic voice, stock photo, without the time to open a camera. Live: 2.3 to 3.9 s with the webcam (n = 3), 6.2 s with a phone (n = 1, before the 25 December changes). |
 | Detector, RF-DETR Nano, iGPU | | 76 ms | 78 ms | |
 | Embeddings, 16 crops, iGPU | | 291 ms | 405 ms | |
 | Search for a taught object | under 400 ms | about 970 ms | | over target: up to 32 crops instead of 16, because 16 found too little |

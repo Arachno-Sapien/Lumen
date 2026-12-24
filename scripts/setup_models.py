@@ -1,11 +1,14 @@
-"""Download every runtime model into data/models and check SHA-256 hashes.
+"""Set Lumen up: download and check every model, prepare Ollama, then help with the phone and the voice.
 
-The only place Lumen touches the internet (AGENTS.md). Run once:
+The only place Lumen touches the internet (AGENTS.md). Safe to run again: it skips what is already there.
     uv run python scripts/setup_models.py
 A hash of None means "not pinned yet": the script prints the hash so it can be pasted in.
 """
 import hashlib
+import json
+import os
 import shutil
+import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -16,7 +19,7 @@ if str(ROOT) not in sys.path:
 
 import httpx
 
-from lumen.config import version_at_least
+from lumen.config import load, profile, version_at_least
 
 MODELS = ROOT / "data" / "models"
 OLLAMA = "http://127.0.0.1:11434"
@@ -68,6 +71,16 @@ MOONSHINE_PINNED = {
 }
 
 WHISPER = ["small", "base"]
+VISION = ["rfdetr-nano/rfdetr-nano.onnx", "dinov2-small.onnx"]
+# docs/03 explains each one. They keep the model small enough for a 4 GB graphics card, and loaded between questions.
+OLLAMA_SETTINGS = {
+    "OLLAMA_FLASH_ATTENTION": "1",
+    "OLLAMA_KV_CACHE_TYPE": "q8_0",
+    "OLLAMA_CONTEXT_LENGTH": "4096",
+    "OLLAMA_MAX_LOADED_MODELS": "1",
+    "OLLAMA_NUM_PARALLEL": "1",
+    "OLLAMA_KEEP_ALIVE": "-1",
+}
 
 
 def sha256(path: Path) -> str:
@@ -122,12 +135,96 @@ def check_ollama_version() -> int:
     return 0
 
 
+def ensure_brain(client: httpx.Client, model: str) -> int:
+    """Have Ollama download the model that answers questions, about 2 GB."""
+    try:
+        if any(m["name"] == model for m in client.get("/api/tags").raise_for_status().json()["models"]):
+            print(f"{model} ok")
+            return 0
+        print(f"downloading {model}")
+        with client.stream("POST", "/api/pull", json={"model": model}, timeout=600) as r:
+            r.raise_for_status()
+            shown = ""
+            for line in r.iter_lines():
+                step = json.loads(line)
+                if "error" in step:
+                    print(f"Ollama could not download {model}: {step['error']}")
+                    return 1
+                done = 100 * step.get("completed", 0) // step["total"] if step.get("total") else 0
+                text = f"  {step.get('status', '')} {done // 10 * 10}%" if step.get("total") else f"  {step.get('status', '')}"
+                if text != shown:
+                    print(text)
+                    shown = text
+        return 0
+    except httpx.HTTPError as e:
+        print(f"Ollama could not download {model}: {e}")
+        return 1
+
+
+def ensure_vision() -> int:
+    """Convert the two vision models. It needs PyTorch, which goes in a temporary environment, not in Lumen's own."""
+    if all((MODELS / f).exists() for f in VISION):
+        print("vision models ok")
+        return 0
+    print("preparing the vision models (several minutes the first time)")
+    done = subprocess.run(["uv", "run", "--isolated", "--group", "export", "python", str(ROOT / "scripts" / "export_vision.py")], cwd=ROOT)
+    return 0 if done.returncode == 0 else 1
+
+
+def missing_settings(have: dict[str, str]) -> dict[str, str]:
+    return {k: v for k, v in OLLAMA_SETTINGS.items() if have.get(k) != v}
+
+
+def ollama_settings(ask=input) -> None:
+    """Offer to save Ollama's settings for this Windows user."""
+    if sys.platform != "win32":
+        return
+    import winreg
+
+    have = dict(os.environ)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+        for i in range(winreg.QueryInfoKey(key)[1]):
+            name, value, _ = winreg.EnumValue(key, i)
+            have[name.upper()] = str(value)
+    todo = missing_settings(have)
+    if not todo:
+        print("Ollama settings ok")
+        return
+    print("\nRecommended Ollama settings that are not set (docs/03 explains them):")
+    for name, value in todo.items():
+        print(f"  {name}={value}" + (f"  (now {have[name]})" if name in have else ""))
+    print("They apply to everything you use Ollama for, not only Lumen.")
+    try:
+        yes = ask("Save them for your Windows user? [y/N] ").strip().lower() in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        yes = False
+    if yes:
+        for name, value in todo.items():
+            subprocess.run(["setx", name, value], check=True, stdout=subprocess.DEVNULL)
+        print("Saved. Quit Ollama from the tray icon and start it again to use them.")
+    else:
+        print("Left as they are.")
+
+
+def phone_status() -> None:
+    from lumen.server import PORT, tailscale_url
+
+    url = tailscale_url()
+    if url:
+        print(f"\nPhone page ready at {url}. Pair a phone with: uv run python -m lumen --phone --pair")
+    else:
+        print("\nTo use a phone as well (optional): install Tailscale on both, sign in to the same account, then run")
+        print(f"  tailscale serve --bg {PORT}")
+
+
 def main() -> int:
     if check_ollama_version() != 0:
         return 1
 
     MODELS.mkdir(parents=True, exist_ok=True)
-    bad = 0
+    bad = ensure_vision()  # first, before anything here loads a library that it might replace
+    with httpx.Client(base_url=OLLAMA, timeout=30) as client:
+        bad += ensure_brain(client, profile(load(ROOT / "config.toml"))["brain"])
     for name, (url, pinned) in FILES.items():
         path = MODELS / name
         if not path.exists():
@@ -147,11 +244,17 @@ def main() -> int:
     if hasattr(openwakeword.utils, "download_models"):
         openwakeword.utils.download_models()
 
-    if not bad and sys.stdin.isatty():  # unattended runs skip this, or read end-of-input and leave the voice as it is
+    if bad:
+        print("\nSetup did not finish. Fix the problem above and run it again; it continues where it stopped.")
+        return 1
+    phone_status()
+    if sys.stdin.isatty():  # unattended runs skip this, or read end-of-input and leave everything as it is
         from lumen.voices import choose
 
+        ollama_settings()
         choose()
-    return 1 if bad else 0
+    print("\nReady. Start Lumen with: uv run python -m lumen")
+    return 0
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 Lumen shares a laptop with the person using it. If it makes the fans scream, drains the battery in an hour or makes the browser stutter, nobody will leave it running, and an assistant that isn't running doesn't help anyone. This doc is the rulebook for staying light. Read it before writing code.
 
-The voice rules here are in force today. The vision, battery and phone-network rules are design rules for Phases 2 to 7 and haven't been tested in the app.
+The voice and vision rules here are in force today, and so is battery mode, except for its wake word rule. INT8 quantization, detector reuse and RapidOCR haven't been built.
 
 ## Five principles
 
@@ -40,11 +40,11 @@ This is where most of the savings come from. Each row runs only if the row above
 | 6. Vision | detector, then VLM only if needed | 50 ms to 3 s | only when a tool asks |
 | 7. TTS | Piper, sentence by sentence | about 0.05 s of CPU per 1 s of speech (measured RTF 0.053) | while replying |
 
-In the planned battery mode, gate 2 is replaced by push-to-talk, so the idle cost is gates 0 and 1 only. They could even be paused until the button is pressed.
+On battery, gate 2 could be replaced by push-to-talk, so the idle cost would be gates 0 and 1 only. The drain test in docs/08 D15 decides whether that's worth it.
 
 ## GPU: Ollama settings
 
-Ollama 0.40 or newer is required; 0.19 refused to pull Qwen3-VL. Set these as user environment variables on Windows (System Properties, Environment Variables), then restart Ollama from the tray icon. Also set browsers and IDEs to "Power saving" in Windows Settings > System > Display > Graphics, because they were measured holding 233 to 435 MB of NVIDIA VRAM (docs/08 D11).
+Ollama 0.40 or newer is required; 0.19 refused to pull Qwen3-VL. `scripts/setup_models.py` offers to set these for your Windows user. To do it by hand, use System Properties, Environment Variables. Either way, restart Ollama from the tray icon afterwards. They apply to everything you use Ollama for. Also set browsers and IDEs to "Power saving" in Windows Settings > System > Display > Graphics, because they were measured holding 233 to 435 MB of NVIDIA VRAM (docs/08 D11).
 
 | Variable | Value | Effect |
 |---|---|---|
@@ -53,7 +53,7 @@ Ollama 0.40 or newer is required; 0.19 refused to pull Qwen3-VL. Set these as us
 | `OLLAMA_CONTEXT_LENGTH` | `4096` | The 256K context Qwen3-VL supports would eat the whole GPU. 4K covers the system prompt, 6 turns and one image. |
 | `OLLAMA_MAX_LOADED_MODELS` | `1` | Stops a second model from silently loading and pushing the brain out of VRAM. |
 | `OLLAMA_NUM_PARALLEL` | `1` | One request at a time. Each parallel slot reserves its own KV cache. |
-| `OLLAMA_KEEP_ALIVE` | `-1` | Keep the model loaded forever. The hub overrides it per request with `10m` on battery. |
+| `OLLAMA_KEEP_ALIVE` | `-1` | Keep the model loaded. Lumen also sends this with every request (`10m` on battery). Leaving it out of one request makes Ollama unload the model five minutes later, and the next answer then waits several seconds. |
 
 ### Context discipline
 
@@ -130,7 +130,7 @@ Barge-in: by default, only Enter or the wake word stops a reply, because on spea
 - Embed crops, not whole frames, at 224 px for DINOv2.
 - Quantize the detector and DINOv2 to INT8 with OpenVINO's NNCF post-training quantization. Use about 300 of your own frames as calibration data. Check accuracy on the test set before and after.
 - Always set OpenVINO's `CACHE_DIR` (`data/models/ov-cache`). Measured: compiling RF-DETR for the iGPU takes 7.7 s cold and 1.3 s from the cache.
-- Compile the vision models in a background thread once the voice models are ready, so the first "find my keys" doesn't pay for it.
+- Compile the vision models in the background, one at a time, once the voice models are ready, so the first "find my keys" doesn't pay for it.
 - Unload the detector and DINOv2 after 5 minutes without use (1 minute on battery). Reloading from the cache takes 1 to 2 s.
 
 ## Memory (RAM)
@@ -149,7 +149,7 @@ Barge-in: by default, only Enter or the wake word stops a reply, because on spea
 
 ## Power and heat
 
-- Battery mode (docs/02, planned for Phase 7) turns off the wake word, shortens keep-alive and slows guide mode.
+- Battery mode (docs/02) shortens keep-alive, unloads the vision models after 1 minute and slows guide mode to 1 fps.
 - Laptop GPUs throttle under sustained load. Short spoken answers keep GPU bursts short, which helps more than any setting.
 - Check Windows' power mode. "Best power efficiency" can cap CPU boost, which slows STT and TTS. Run the bench in each power mode and record the difference. The app can read the battery state but shouldn't change power settings by itself.
 

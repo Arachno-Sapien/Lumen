@@ -285,10 +285,10 @@ Cite these as software or web pages, with the version and the date you accessed 
 | Kokoro | kokoro-onnx 0.6.1 | <https://huggingface.co/hexgrad/Kokoro-82M> |
 | RF-DETR | 1.12.1 | <https://github.com/roboflow/rf-detr> |
 | DINOv2 | ViT-S/14 | <https://github.com/facebookresearch/dinov2> |
-| OpenVINO | 2026.5.0 | <https://docs.openvino.ai/2026/index.html>, [NNCF](https://github.com/openvinotoolkit/nncf) |
-| ONNX Runtime | 1.32.0 | <https://onnxruntime.ai/> |
+| OpenVINO | 2026.5.0 | <https://docs.openvino.ai/2026/index.html>, [NNCF](https://github.com/openvinotoolkit/nncf), [what its telemetry sends](https://docs.openvino.ai/2026/about-openvino/additional-resources/telemetry.html), [telemetry source code](https://github.com/openvinotoolkit/telemetry) |
+| ONNX Runtime | 1.32.0 | <https://onnxruntime.ai/>, [privacy statement](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) |
 | RapidOCR | not installed yet | <https://github.com/RapidAI/RapidOCR> |
-| SQLite FTS5 | not used yet | <https://sqlite.org/fts5.html> |
-| SQLCipher | not used yet | <https://www.zetetic.net/sqlcipher/> |
-| Tailscale Serve | not used yet | <https://tailscale.com/kb/1312/serve> |
-| Web Audio API | not used yet | <https://www.w3.org/TR/webaudio/> |
+| SQLite FTS5 | inside sqlcipher3 | <https://sqlite.org/fts5.html> |
+| SQLCipher | sqlcipher3 0.7.0 | <https://www.zetetic.net/sqlcipher/> |
+| Tailscale Serve | 1.106.6 | <https://tailscale.com/kb/1312/serve> |
+| Web Audio API | in the browser | <https://www.w3.org/TR/webaudio/> |

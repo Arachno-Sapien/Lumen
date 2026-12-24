@@ -1,0 +1,33 @@
+{"at": "2026-12-25T03:58:46", "stt_ms": 113.7, "route": "find_object", "route_ms": 0.5, "first_sentence_ms": 3159.8, "first_audio_ms": 3609.7, "barge_in": false}
+{"at": "2026-12-25T03:58:51", "stt_ms": 120.3, "route": "find_object", "route_ms": 0.1, "first_sentence_ms": 1050.2, "first_audio_ms": 1330.7, "barge_in": false}
+{"at": "2026-12-25T03:58:55", "stt_ms": 165.3, "route": "read_text", "route_ms": 0.1, "first_sentence_ms": 969.3, "first_audio_ms": 1082.1, "barge_in": false, "frame_ms": 3.5}
+{"at": "2026-12-25T03:58:59", "stt_ms": 121.7, "route": "read_text", "route_ms": 0.1, "first_sentence_ms": 1663.9, "first_audio_ms": 1814.6, "barge_in": false, "frame_ms": 5.1}
+{"at": "2026-12-25T03:59:04", "stt_ms": 125.3, "route": "look", "route_ms": 0.1, "first_sentence_ms": 1668.0, "first_audio_ms": 1878.3, "barge_in": false, "frame_ms": 4.4}
+{"at": "2026-12-25T03:59:09", "stt_ms": 134.1, "route": "look", "route_ms": 0.1, "first_sentence_ms": 1541.6, "first_audio_ms": 1625.1, "barge_in": false, "frame_ms": 4.2}
+{"at": "2026-12-25T03:59:14", "stt_ms": 227.1, "route": "remember", "route_ms": 0.1, "first_sentence_ms": 547.9, "first_audio_ms": 753.9, "barge_in": false}
+{"at": "2026-12-25T03:59:19", "stt_ms": 252.3, "route": "answer", "route_ms": 0.0, "first_sentence_ms": 573.0, "first_audio_ms": 702.5, "barge_in": false}
+{"at": "2026-12-25T03:59:21", "stt_ms": 93.8, "route": "time", "route_ms": 0.1, "first_sentence_ms": 414.7, "first_audio_ms": 541.5, "barge_in": false}
+{"at": "2026-12-25T03:59:24", "stt_ms": 123.3, "route": "date", "route_ms": 0.1, "first_sentence_ms": 444.2, "first_audio_ms": 683.7, "barge_in": false}
+{"at": "2026-12-25T03:59:27", "stt_ms": 66.2, "route": "stop", "route_ms": 0.0, "first_sentence_ms": null, "first_audio_ms": null, "barge_in": false}
+{"at": "2026-12-25T03:59:38", "stt_ms": 153.5, "route": "chat", "route_ms": 479.0, "first_sentence_ms": 1141.0, "first_audio_ms": 1298.6, "barge_in": false}
+{"at": "2026-12-25T03:59:42", "stt_ms": 159.5, "route": "chat", "route_ms": 472.3, "first_sentence_ms": 1100.4, "first_audio_ms": 1319.9, "barge_in": false}
+{"at": "2026-12-25T03:59:47", "stt_ms": 147.6, "route": "look", "route_ms": 371.2, "first_sentence_ms": 1799.7, "first_audio_ms": 1875.0, "barge_in": false, "frame_ms": 3.2}
+{"at": "2026-12-25T03:59:51", "stt_ms": 129.4, "route": "look", "route_ms": 431.9, "first_sentence_ms": 1857.2, "first_audio_ms": 1930.5, "barge_in": false, "frame_ms": 3.4}
+{"at": "2026-12-25T03:59:56", "stt_ms": 136.1, "route": "read_text", "route_ms": 0.1, "first_sentence_ms": 1602.3, "first_audio_ms": 1747.4, "barge_in": false, "frame_ms": 3.3}
+{"at": "2026-12-25T04:00:00", "stt_ms": 119.8, "route": "read_text", "route_ms": 0.2, "first_sentence_ms": 1737.0, "first_audio_ms": 1866.6, "barge_in": false, "frame_ms": 7.9}
+{"at": "2026-12-25T04:00:02", "stt_ms": 83.9, "route": "time", "route_ms": 0.1, "first_sentence_ms": 410.3, "first_audio_ms": 518.4, "barge_in": false}
+{"at": "2026-12-25T04:00:05", "stt_ms": 121.6, "route": "date", "route_ms": 0.1, "first_sentence_ms": 442.3, "first_audio_ms": 637.2, "barge_in": false}
+{"at": "2026-12-25T04:00:09", "stt_ms": 129.7, "route": "chat", "route_ms": 420.0, "first_sentence_ms": 1042.1, "first_audio_ms": 1161.5, "barge_in": false}
+{"at": "2026-12-25T04:00:14", "stt_ms": 115.4, "route": "chat", "route_ms": 424.6, "first_sentence_ms": 1038.4, "first_audio_ms": 1227.1, "barge_in": false}
+{"at": "2026-12-25T04:00:19", "stt_ms": 171.4, "route": "look", "route_ms": 479.9, "first_sentence_ms": 1915.8, "first_audio_ms": 1996.9, "barge_in": false, "frame_ms": 2.9}
+{"at": "2026-12-25T04:00:24", "stt_ms": 168.8, "route": "chat", "route_ms": 485.1, "first_sentence_ms": 1153.0, "first_audio_ms": 1230.3, "barge_in": false}
+{"at": "2026-12-25T04:00:28", "stt_ms": 150.2, "route": "chat", "route_ms": 392.5, "first_sentence_ms": 995.9, "first_audio_ms": 1096.7, "barge_in": false}
+{"at": "2026-12-25T04:00:33", "stt_ms": 201.6, "route": "chat", "route_ms": 399.9, "first_sentence_ms": 1057.6, "first_audio_ms": 1142.2, "barge_in": false}
+{"at": "2026-12-25T04:00:38", "stt_ms": 195.9, "route": "remember", "route_ms": 0.1, "first_sentence_ms": 516.2, "first_audio_ms": 684.9, "barge_in": false}
+{"at": "2026-12-25T04:00:44", "stt_ms": 221.4, "route": "remember", "route_ms": 0.1, "first_sentence_ms": 549.4, "first_audio_ms": 791.2, "barge_in": false}
+{"at": "2026-12-25T04:00:50", "stt_ms": 188.3, "route": "chat", "route_ms": 552.2, "first_sentence_ms": 1199.4, "first_audio_ms": 1293.5, "barge_in": true}
+{"at": "2026-12-25T04:00:52", "stt_ms": 91.6, "route": "time", "route_ms": 0.0, "first_sentence_ms": 412.4, "first_audio_ms": 519.1, "barge_in": false}
+{"at": "2026-12-25T04:00:57", "stt_ms": 117.5, "route": "chat", "route_ms": 404.2, "first_sentence_ms": 1018.5, "first_audio_ms": 1185.4, "barge_in": true}
+{"at": "2026-12-25T04:00:59", "stt_ms": 99.7, "route": "time", "route_ms": 0.1, "first_sentence_ms": 420.0, "first_audio_ms": 527.4, "barge_in": false}
+{"at": "2026-12-25T04:01:04", "stt_ms": 148.7, "route": "chat", "route_ms": 508.7, "first_sentence_ms": 1113.8, "first_audio_ms": 1215.5, "barge_in": true}
+{"at": "2026-12-25T04:01:07", "stt_ms": 97.5, "route": "time", "route_ms": 0.1, "first_sentence_ms": 418.3, "first_audio_ms": 510.3, "barge_in": false}

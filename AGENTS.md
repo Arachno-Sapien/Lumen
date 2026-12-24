@@ -44,6 +44,9 @@ uv run python scripts/setup_models.py
 uv run python -m lumen
 ```
 ```bash
+uv run python -m lumen --phone --pair
+```
+```bash
 uv run python -m lumen.voices
 ```
 ```bash
@@ -57,4 +60,5 @@ uv run python -m lumen.bench
 
 - Run `uv run pytest`.
 - If you touched a model, the audio path or the vision path, run the benchmark and paste the before and after numbers into the PR or commit message.
+- After adding or updating a package, run `uv run pytest -m slow tests/test_privacy.py`. It loads every model and fails if anything contacts an outside host. Two libraries came with usage reporting switched on (docs/05).
 - Confirm that no new runtime network call was added outside `brain.py`'s two backends. Search the diff for `http`, `requests`, `httpx` and `urllib`. API keys must never reach a log, a config file or an error message.

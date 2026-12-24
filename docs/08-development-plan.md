@@ -17,7 +17,7 @@ uv run python -m lumen.bench llm
 
 Several of the measurements overturned choices made in docs/02 and docs/03 before anything was measured. Those docs have been updated to match. Where this plan and an older doc disagree, this plan wins.
 
-Progress on 24 December 2026: Phase 0 is done and Phases 1 to 6 are built. [docs/06](06-roadmap-and-evaluation.md#what-still-has-to-be-checked-with-real-use) lists what still needs checking with real use. Phases 7 to 9 are planned. The research case for each phase, including the unbuilt ones, is in [docs/09](09-research-foundation.md).
+Progress on 25 December 2026: Phase 0 is done, Phases 1 to 6 are built, and Phase 7 is partly built. [docs/06](06-roadmap-and-evaluation.md#what-still-has-to-be-checked-with-real-use) lists what still needs checking with real use. Phases 8 and 9 are optional and planned. The research case for each phase, including the unbuilt ones, is in [docs/09](09-research-foundation.md).
 
 ## 1. What was measured
 
@@ -164,13 +164,25 @@ docs/02 assumed the wake word was the main idle cost and turned it off on batter
   3. Images and stored memory are never sent to a cloud provider unless `cloud_images = true` or `cloud_memory = true`. With `cloud_images` off, the setup is hybrid: chat goes to the cloud and every camera question still uses local Qwen3-VL.
   4. API keys come only from an environment variable named in the config, or from Windows Credential Manager through `keyring`. Never from `config.toml`, never into logs.
   5. Non-local base URLs must be `https://`.
-  6. The phone and laptop UI always show which provider answered.
+  6. The page always shows when an online model answers.
   7. If a cloud call fails or times out (3 s to the first token), that turn falls back to local Ollama, and Lumen says so once.
 - Budgets: the same latency limits apply. `bench llm-api` (Phase 1, task 5b) measures the configured provider the same way as `bench llm`. A cloud first token includes the network round trip, so if a provider pushes voice p50 over 1.5 s, the UI labels it "slow" rather than hiding it.
 - Cost: each turn logs the `usage` token counts the API returns, so users can see what they spend. No prices are hardcoded, because they change.
 - Structured output: the router fallback sends `response_format` with a JSON schema. Providers that reject it get `json_object` plus validation, and if that also fails, the turn becomes chat.
 - Not in this change: API speech-to-text and text-to-speech. Several providers offer OpenAI-style `/v1/audio/transcriptions` and `/v1/audio/speech`, so the same pattern would work. That's optional Phase 9 work, under the same privacy rules.
 - Revisit when: a provider needs something outside Chat Completions that measurably helps (for example vendor-specific prompt caching). Add it then, not before.
+
+### D18. No library may report home (25 December 2026)
+
+A crash report during testing listed a thread that wasn't Lumen's: OpenVINO's usage reporting. It had sent a message to Google Analytics on every start (docs/05). Decision: leave that package out through `override-dependencies`, switch off reporting in every library before it loads, and test for outside connections. When adding a package, search it for "telemetry" and "analytics" first.
+
+### D19. One vision model compiles at a time (25 December 2026)
+
+The same crash report showed both vision models inside the Intel graphics driver at the same moment. It happened once, while a second copy of Lumen was starting. About 100 more starts in different combinations didn't repeat it, so the cause isn't proven. Compiling them one after the other costs a fraction of a second in the background, so Lumen now does that. If it crashes there again, this wasn't the reason.
+
+### D20. The laptop screen is the phone page (25 December 2026)
+
+A separate desktop window would mean a second interface to build and keep accessible. The phone page already had the state, the camera and the button, so it gained the conversation in text and works in the laptop's browser too. It can't yet list or delete notes, reminders and objects, which still takes voice commands. Add that if people ask for it.
 
 ## 3. Budgets rebuilt from measurements
 
@@ -283,9 +295,23 @@ Work: SQLite with FTS5, the `remember`, `recall`, `forget` and reminder handlers
 
 Exit: as in docs/06.
 
-### Phase 7: accessibility, battery and polish (4 days)
+### Phase 7: accessibility, battery and polish (4 days, partly built)
 
 Work: train the "hey Lumen" wake word, configurable end-of-speech silence, the spoken onboarding script, a screen-reader pass on the phone page, the safety phrase tests, and the battery drain measurement that decides D15. Optionally offer the Kokoro voice with openers.
+
+State on 25 December 2026:
+
+| Part | State |
+|---|---|
+| Adjustable end-of-speech silence | built (`end_silence_ms`) |
+| Spoken introduction on the first run, and on "What can you do?" | built |
+| Battery mode | built, except for the wake word rule |
+| Battery drain | tool built, not measured: it needs the laptop unplugged for about two hours |
+| Safety questions | built, 30 with the real model |
+| Page accessibility | structure, contrast and text conversation done. A person still has to try it with TalkBack and VoiceOver. |
+| "Hey Lumen" wake word | not started. openWakeWord's training needs several GB of downloaded audio and hours of GPU time. |
+| Natural voice option (Kokoro) | not started, optional |
+| Usability session | not started, needs at least three people and your college's approval |
 
 Exit: battery drain measured for each mode and the battery rule decided from the numbers, all safety tests passing, and a usability session with at least three people.
 

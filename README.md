@@ -1,10 +1,10 @@
 # Lumen
 
-A private voice and vision assistant that runs entirely on your own laptop. You talk to it, show it things through the laptop webcam or your phone's camera, and it answers out loud. By default, no audio, image or text leaves your network. If you want a stronger model, you can opt in to an API provider (OpenAI-compatible: OpenAI, Gemini, Anthropic, OpenRouter, Groq and others). Camera images and memories still stay local unless you allow them.
+A private voice and vision assistant that runs entirely on your own laptop. You talk to it, show it things through the laptop webcam or your phone's camera, and it answers out loud. By default, no audio, image or text leaves your devices ([how that is checked](docs/05-privacy-and-security.md#staying-offline)). If you want a stronger model, you can opt in to an API provider (OpenAI-compatible: OpenAI, Gemini, Anthropic, OpenRouter, Groq and others). Camera images and memories still stay local unless you allow them.
 
 Lumen is a working name. Rename it whenever you like.
 
-Status on 24 December 2026: Phases 0 to 6 are built. The voice part has been used in real conversations. Seeing, finding, teaching, memory and the phone page pass their automated tests, but haven't been tried yet with a real camera, a real phone or daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
+Status on 25 December 2026: Phases 0 to 6 are built, and most of Phase 7 (accessibility and battery). The voice part has been used in real conversations, and the phone page works on a real Android phone. Finding, teaching and memory pass their automated tests but haven't had daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
 
 ## What it does
 
@@ -19,6 +19,7 @@ Status on 24 December 2026: Phases 0 to 6 are built. The voice part has been use
 | "What's my locker code?", "What do you remember?" | Repeats your notes in your own words |
 | "Remind me to call Ali at five" | Speaks up at that time, while Lumen is running |
 | "Forget that", "Forget everything" | Deletes notes, after checking with you |
+| "What can you do?" | A short spoken introduction. It also plays the first time Lumen starts. |
 | "What time is it?", "Pause listening", "Stop looking" | Instant commands, no AI involved |
 
 It never says something is safe. Asked "Can I cross?", it says it can't tell, then describes what it sees.
@@ -65,9 +66,7 @@ Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (
 
 ## One-time laptop setup
 
-1. Update Ollama to 0.40 or newer and set the environment variables in [docs/03](docs/03-optimization.md#gpu-ollama-settings).
-2. In Windows Settings > System > Display > Graphics, set your browser and IDE to "Power saving", so they stay off the NVIDIA GPU.
-3. Run these commands:
+You need Windows 11, [uv](https://docs.astral.sh/uv/getting-started/installation/), [Ollama](https://ollama.com/download) 0.40 or newer (running), about 10 GB of free disk space and an internet connection for the downloads.
 
 ```bash
 uv sync
@@ -75,15 +74,20 @@ uv sync
 ```bash
 uv run python scripts/setup_models.py
 ```
-```bash
-uv run --group export python scripts/export_vision.py
-```
-```bash
-ollama pull qwen3-vl:2b-instruct-q4_K_M
-```
-```bash
-uv run python -m lumen.bench
-```
+
+The second command does the rest, and it's safe to run again if it stops halfway:
+
+1. checks your Ollama version
+2. prepares the two vision models (the slowest step the first time)
+3. has Ollama download the model that answers questions, about 2 GB
+4. downloads and checks the speech, wake word and voice models
+5. tells you whether the phone page is ready
+6. offers to save the recommended Ollama settings, and changes nothing unless you type `y` ([what they do](docs/03-optimization.md#gpu-ollama-settings))
+7. plays Lumen's voices so you can pick one
+
+Then, in Windows Settings > System > Display > Graphics, set your browser and code editor to "Power saving", so they stay off the NVIDIA GPU.
+
+If something seems slow, `uv run python -m lumen.bench` measures every part.
 
 ## Running it
 
@@ -93,22 +97,49 @@ Start Ollama, then:
 uv run python -m lumen
 ```
 
-Wait for "Ready", then say "hey Jarvis" or press Enter and speak. To interrupt a reply, press Enter ("hey Jarvis" also works if the speakers are quiet). With headphones, set `voice_interrupt = true` in `config.toml` to interrupt just by talking. Ctrl+C quits and frees the GPU. Settings are in `config.toml`.
+The first time, Lumen introduces itself. After that, wait for "Ready", then say "hey Jarvis" or press Enter and speak. To interrupt a reply, press Enter ("hey Jarvis" also works if the speakers are quiet). With headphones, set `voice_interrupt = true` in `config.toml` to interrupt just by talking. Ctrl+C quits and frees the GPU. Settings are in `config.toml`.
+
+On battery, Lumen looks around less often in guide mode and frees memory sooner. Nothing to set.
+
+### With a screen, on this computer
+
+The same page the phone uses also works in the laptop's browser. It shows whether Lumen is listening, thinking or speaking, the conversation in text, and the camera picture while the camera is on.
+
+```bash
+uv run python -m lumen --phone --pair
+```
+
+Open the `http://localhost:8765/...` link it prints, press Start and allow the microphone. No Tailscale needed.
 
 ### With a phone
 
 The phone's browser becomes the microphone, speaker and camera. Nothing is installed on it except Tailscale, which gives the page the secure address that phones require.
 
 1. Install [Tailscale](https://tailscale.com/download) on the laptop and the phone, and sign in to the same account on both. Keep it switched on.
-2. On the laptop, open a new terminal and run `tailscale serve --bg 8765` ([details](https://tailscale.com/kb/1312/serve)). The first time, it may give you a link to turn on HTTPS. It then prints an address such as `https://laptop.something.ts.net`.
-3. Put that address in `config.toml` as `phone_url`.
-4. Start Lumen with the command below, and scan the QR code with the phone. Without `phone_url` there is no QR code, only a link for this computer.
+2. On the laptop, open a new terminal and run the command below ([details](https://tailscale.com/kb/1312/serve)). The first time, it may give you a link to turn on HTTPS. Open it, approve, and run the command again. You only do this once.
 
 ```bash
-uv run python -m lumen --phone
+tailscale serve --bg 8765
 ```
 
-`--phone --pair` adds another phone. `--unpair` disconnects and forgets all of them.
+3. Start Lumen and scan the QR code with the phone within two minutes. Lumen finds the address by itself.
+
+```bash
+uv run python -m lumen --phone --pair
+```
+
+4. On the phone, press Start and allow the microphone. The camera asks for permission the first time you need it.
+
+Next time, leave out `--pair` and open the same address on the phone. `--unpair` disconnects and forgets every phone.
+
+Only devices on your own Tailscale network can open the page. Turning on HTTPS does put the laptop's Tailscale name in a public list of certificates, so rename the laptop in Tailscale first if its name is personal.
+
+| Problem | Try |
+|---|---|
+| "localhost refused to connect" on the phone | You opened the link meant for this computer. Do step 2, then start Lumen again and scan the new code. |
+| No QR code | Tailscale isn't serving the page. Run `tailscale serve status`. |
+| "This phone isn't paired" | The code is older than two minutes or was already used. Start again with `--pair`. |
+| No microphone in Brave | Allow it in the site settings, or use Chrome. |
 
 ### Voice
 

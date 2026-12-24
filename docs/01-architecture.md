@@ -39,8 +39,8 @@ Ollama runs as its own background service, which it does by default on Windows. 
 
 | Module | Job | Runs on | Loaded | Status |
 |---|---|---|---|---|
-| `server.py` | Starlette app, WebSocket endpoint, serves the phone page, pairing | CPU | at start | built, not yet tried on a real phone |
-| `devices.py` | Laptop mic, speaker and webcam adapters | CPU | at start in laptop mode | built, webcam not yet tried live |
+| `server.py` | Starlette app, WebSocket endpoint, serves the page, pairing, finds the Tailscale address | CPU | with `--phone` | built, works on a real Android phone |
+| `devices.py` | Laptop mic, speaker and webcam adapters, battery check | CPU | at start in laptop mode | built, webcam used for three live questions |
 | `config.py` | `config.toml` loading, hardware profiles | CPU | at start | built |
 | `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) | built |
 | `router.py` | Keyword rules, then a JSON-schema LLM call for anything the rules miss (docs/08 D2) | CPU, GPU for the fallback | at start | built |
@@ -115,11 +115,11 @@ Guide mode is the exception. It's a continuous "tell me when you see my keys" mo
 
 ### Fast paths first
 
-Before calling the LLM, `router.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause and resume listening, time and date. (Volume, "repeat that" and battery level are possible additions, not built.) Matching takes well under 1 ms and never touches the GPU. Keep this table short. It exists to skip the LLM for the most common commands, not to replace it.
+Before calling the LLM, `router.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause and resume listening, time, date and "what can you do?". (Volume, "repeat that" and battery level are possible additions, not built.) Matching takes well under 1 ms and never touches the GPU. Keep this table short. It exists to skip the LLM for the most common commands, not to replace it.
 
 ### Router, not native tool calling
 
-Measured on this laptop, Qwen3-VL 2B picked the right tool through Ollama's native tool calling in only 2 of 6 cases. It usually answered in text instead of calling a tool (docs/08 D2). So `router.py` decides instead. Eleven rules handle the common phrasings ("where did I leave my", "read", "remember that", "in front of me"). Anything they miss goes to one short JSON-schema call on the same model (`format` with an enum of actions, 182 ms measured alone, about 450 ms inside the running app). Whatever is still unclear becomes normal chat. The router has to reach 90% accuracy before Phase 1 is done. It scores 98.2% on its 109-utterance development set and 90.5% on a second set of 42 (docs/09 section 7 explains why the second figure needs a fresh test set).
+Measured on this laptop, Qwen3-VL 2B picked the right tool through Ollama's native tool calling in only 2 of 6 cases. It usually answered in text instead of calling a tool (docs/08 D2). So `router.py` decides instead. Keyword rules handle the common phrasings ("where did I leave my", "read", "remember that", "in front of me"). Anything they miss goes to one short JSON-schema call on the same model (`format` with an enum of actions, 182 ms measured alone, about 450 ms inside the running app). Whatever is still unclear becomes normal chat. The router has to reach 90% accuracy before Phase 1 is done. It scores 98.2% on its 109-utterance development set and 90.5% on a second set of 42 (docs/09 section 7 explains why the second figure needs a fresh test set).
 
 The model never calls these itself. The router picks one from the user's own words, so text in a picture can't trigger an action.
 
@@ -167,7 +167,7 @@ Laptop speakers feed straight back into the laptop mic. Options, from cheapest u
 
 ### Phone mode
 
-Built, and tested in a desktop browser with synthetic media. The hub listens on 127.0.0.1 only, and `tailscale serve` makes it reachable. The `mkcert` route wasn't built.
+Built, tested in a desktop browser with synthetic media, and used on one Android phone. The hub listens on 127.0.0.1 only, and `tailscale serve` makes it reachable. Lumen reads the address from `tailscale serve status --json`, and ignores a page that was opened to the whole internet with Tailscale Funnel. The `mkcert` route wasn't built. The same page, opened at `http://localhost:8765`, is the laptop's screen.
 
 The hub serves a static page from `web/` (plain HTML and JS, no framework). The phone opens it over HTTPS, because browsers only allow camera and mic access in a secure context.
 
@@ -176,9 +176,11 @@ The hub serves a static page from `web/` (plain HTML and JS, no framework). The 
 | HTTPS on the LAN | Tailscale: `tailscale serve` gives the hub a real certificate on its `*.ts.net` name. It also works away from home through a WireGuard tunnel. Alternative: `mkcert` with its root CA installed on the phone. |
 | Pairing | The laptop shows a QR code with a one-time token that expires in 2 minutes. Details in docs/05. |
 | Mic capture | `getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}})`, then an AudioWorklet that resamples to 16 kHz mono Int16 and sends 32 ms chunks. The phone's own echo canceller handles speaker feedback. |
-| Playback | An AudioWorklet that plays Int16 chunks at the rate the hub announces in `ready`, with a small jitter buffer of about 100 ms |
+| Playback | Web Audio buffers played back to back, at the rate the hub sends with each `speaking` state, starting about 100 ms ahead |
 | Camera | A `<video>` element bound to `getUserMedia({video: {facingMode: "environment"}})`. On a frame request, draw to a canvas at 640 px max and send `toBlob("image/jpeg", 0.8)`. |
-| Screen reader | Large buttons with ARIA labels, test with TalkBack and VoiceOver. Push-to-talk is a full-screen button. |
+| Left and right | The page reports which way its camera points (`facingMode`). A camera facing the user swaps left and right. |
+| Conversation in text | What was heard and what Lumen says, for reading back or for someone who can't hear it. Kept only in the open page, never stored. |
+| Screen reader | One large button, a status line and a conversation region with headings. The status isn't announced while Lumen speaks, so the two voices don't overlap. TalkBack and VoiceOver still have to be tried. |
 
 ### WebSocket protocol
 
@@ -186,15 +188,18 @@ One WebSocket per client at `/ws`. Text frames carry JSON control messages. Bina
 
 | Direction | Frame | Content |
 |---|---|---|
-| client to hub | binary `0x01` + PCM | 512 samples Int16 at 16 kHz (32 ms, 1024 bytes) |
-| client to hub | binary `0x02` + JPEG | one camera frame, only in reply to `frame_request` |
-| hub to client | text | `{"type": "ready", "tts_rate": 22050}` after `hello` is accepted |
-| hub to client | binary `0x81` + PCM | TTS audio, Int16 at `tts_rate` |
-| hub to client | text | `{"type": "frame_request", "id": 7}` |
-| hub to client | text | `{"type": "state", "value": "listening" \| "thinking" \| "speaking" \| "idle"}` |
-| hub to client | text | `{"type": "stop_audio"}` on barge-in |
-| client to hub | text | `{"type": "ptt", "down": true}` for push-to-talk |
-| client to hub | text | `{"type": "hello", "device_key": "...", "caps": {"camera": true}}` |
+| page to hub | text | `{"type": "hello", "token": "...", "device_key": "..."}`, first message, within 5 s |
+| hub to page | text | `{"type": "ready"}`, plus `device_key` for a new phone and `online` with the model's name if an API provider answers |
+| page to hub | binary `0x01` + PCM | 512 samples Int16 at 16 kHz (32 ms, 1024 bytes) |
+| page to hub | text | `{"type": "ptt"}` when Talk is pressed |
+| hub to page | text | `{"type": "state", "value": "listening" \| "thinking" \| "speaking", "rate": 22050}`, `rate` only with `speaking` |
+| hub to page | binary `0x81` + PCM | one spoken sentence, Int16 at that rate |
+| hub to page | text | `{"type": "said", "who": "You" \| "Lumen", "text": "..."}`, one line of the conversation |
+| hub to page | text | `{"type": "stop_audio"}` when a reply is interrupted |
+| hub to page | text | `{"type": "frame_request"}` |
+| page to hub | text | `{"type": "camera", "faces_user": false}` when the camera opens, or `{"type": "camera_error"}` |
+| page to hub | binary `0x02` + JPEG | one camera frame, only in reply to `frame_request` |
+| hub to page | text | `{"type": "camera_off"}` |
 
 Bandwidth: mic audio is 32 KB/s up. TTS is about 44 KB/s down while speaking. Frames are about 50 KB each, only on request. This is light even on weak Wi-Fi.
 
@@ -224,7 +229,7 @@ GenAI/
   lumen/
     __main__.py     start hub, pick laptop or phone mode
     config.py       config.toml + hardware profiles
-    server.py       Starlette app, /ws, static files, pairing
+    server.py       Starlette app, /ws, static files, pairing, Tailscale address
     devices.py      laptop mic/speaker/camera
     audio.py        pre-roll, VAD, endpointer, wake word, STT
     router.py       keyword rules + JSON-schema fallback
@@ -240,7 +245,7 @@ GenAI/
     bench.py        stage timings + resource sampling
   web/              index.html, style.css, app.js, mic-worklet.js
   scripts/
-    setup_models.py     download + hash-check models
+    setup_models.py     one-command setup: models, Ollama, phone, voice
     export_vision.py    export RF-DETR and DINOv2 to ONNX
     record_testset.py   record your own voice commands for the WER test
     experiments.py      the synthetic-voice experiments behind docs/02 and docs/09
@@ -265,7 +270,7 @@ voice_interrupt = false       # true = talking over Lumen stops it (headphones o
 direction_style = "clock"     # "clock" | "words"
 camera_fov = 70               # how wide the camera sees, in degrees
 camera_faces_user = true      # laptop webcam: its left is your right
-phone_url = ""                # the https address from `tailscale serve`
+phone_url = ""                # found by itself with Tailscale; set it only for another https proxy
 
 # Optional API brain (docs/08 D17). Leave provider = "ollama" to stay fully offline.
 provider = "ollama"           # "ollama" | "openai"
