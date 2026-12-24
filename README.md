@@ -10,7 +10,7 @@ Status on 24 December 2026: Phase 0 (measurement) is done. Phase 1 (the voice lo
 
 Working now:
 
-- Holds a spoken conversation, started with a wake word ("hey Jarvis" for now) or by pressing Enter. It replies out loud, and you can interrupt it mid-sentence.
+- Holds a spoken conversation, started with a wake word ("hey Jarvis" for now) or by pressing Enter. It replies out loud, and you can interrupt it mid-sentence with Enter or the wake word.
 - Tells the time and date, and can pause and resume listening.
 
 Designed, not built yet:
@@ -93,7 +93,13 @@ Start Ollama, then:
 uv run python -m lumen
 ```
 
-Wait for "Ready", then say "hey Jarvis" or press Enter and speak. Ctrl+C quits and frees the GPU. Settings are in `config.toml`.
+Wait for "Ready", then say "hey Jarvis" or press Enter and speak. To interrupt a reply, press Enter ("hey Jarvis" also works if the speakers are quiet). With headphones, set `voice_interrupt = true` in `config.toml` to interrupt just by talking. Ctrl+C quits and frees the GPU. Settings are in `config.toml`.
+
+Setup ends by letting you hear Lumen's voices and pick one. To change it later:
+
+```bash
+uv run python -m lumen.voices
+```
 
 ## License
 
@@ -101,4 +107,4 @@ Copyright (C) 2026 Syed Junaid K
 
 Lumen is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE).
 
-The models and packages it downloads have their own licenses, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Two of them, the default Piper voice and the "hey Jarvis" wake word, don't allow commercial use.
+The models and packages it downloads have their own licenses, listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Two of them, the `lessac` Piper voice and the "hey Jarvis" wake word, don't allow commercial use. `config.toml` is set to a voice that does.

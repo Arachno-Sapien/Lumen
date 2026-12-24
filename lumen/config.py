@@ -33,6 +33,8 @@ class Config:
     language: str = "en"
     wake_word: bool = True
     end_silence_ms: int = 300
+    voice_interrupt: bool = False
+    voice: str = ""  # "" uses the profile's voice
     direction_style: str = "clock"
     bind: str = "localhost"
     provider: str = "ollama"

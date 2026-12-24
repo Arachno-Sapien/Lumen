@@ -88,7 +88,7 @@ sequenceDiagram
         S->>C: audio for sentence 1 (while LLM keeps going)
         B->>S: next sentences
     end
-    C->>A: user starts talking again (barge-in)
+    C->>A: wake word or Enter (barge-in)
     A->>B: cancel turn
     B->>S: clear queue, stop playback
 ```
@@ -157,8 +157,9 @@ Spoken replies are capped with `num_predict` (about 200 tokens), and the system 
 Laptop speakers feed straight back into the laptop mic. Options, from cheapest up:
 
 1. Headphones. This fully solves it.
-2. Half-duplex: while TTS is playing, raise the VAD threshold so only loud, close speech counts as barge-in. This is what the code does now: 7 frames in a row at 0.8 or higher, against 5 frames at 0.5 for normal speech. Utterances that start while Lumen is speaking are otherwise ignored as echo.
-3. An echo canceller such as `speexdsp` (AEC). Add it only if 1 and 2 don't work for your users.
+2. Half-duplex: while TTS is playing, raise the VAD threshold so only loud, close speech counts as barge-in. Tried and rejected on 24 December 2026: with laptop speakers, Lumen's own voice passes that test too, and it ended up answering itself in a loop (docs/09, Finding 5). It's now off unless `voice_interrupt = true`, which is meant for headphones.
+3. Wake word or Enter to interrupt. This is the default. Everything else heard while Lumen speaks is ignored, and audio from before the interruption is dropped. Enter always works. The wake word only gets through when Lumen's voice at the mic is well below the user's.
+4. An echo canceller (AEC), such as the one in WebRTC. This is the real fix for talking over Lumen on speakers, and the next thing to try. Phones already have one built into the browser (Phase 3).
 
 ### Phone mode
 
@@ -225,7 +226,8 @@ GenAI/
     router.py       keyword rules + JSON-schema fallback
     brain.py        Ollama streaming, sentence splitter, history
     vision.py       frames, detector, embeddings, spatial words
-    speech.py       TTS, sentence splitter, playback queue
+    speech.py       TTS, playback queue
+    voices.py       hear the voices and pick one (setup, or `python -m lumen.voices`)
     memory.py       SQLite tables and queries
     bench.py        stage timings + resource sampling
   web/              index.html, app.js, mic-worklet.js, play-worklet.js
@@ -250,6 +252,8 @@ profile = "laptop-4gb"        # "laptop-4gb" | "cpu" (docs/02)
 language = "en"               # "en" uses Moonshine; other codes use Whisper base
 wake_word = true              # false = push-to-talk only
 end_silence_ms = 300          # silence before an utterance ends
+voice = ""                     # "" = the profile's voice; or a Piper voice, "name" or "name:speaker"
+voice_interrupt = false       # true = talking over Lumen stops it (headphones only)
 direction_style = "clock"     # "clock" | "words" (used from Phase 4)
 bind = "localhost"            # "localhost" | "lan" | "tailscale" (used from Phase 3)
 

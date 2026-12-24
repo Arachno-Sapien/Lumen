@@ -5,6 +5,9 @@ Reference laptop, AC power, Ollama 0.40.21, `qwen3-vl:2b-instruct-q4_K_M`. Speec
 - `2026-12-24-rehearsal-run1.jsonl` and `run2`: one line per turn, written by the app. The first 27 turns are single commands and the last 6 are three interruptions. In run 2, "Stop talking." correctly produced no audio, so it logs `null`. Run 1 used an earlier copy of the script with the same method.
 - Before the pre-roll fix, the same rehearsal logged 18 of 33 turns. That log wasn't kept.
 
+- `2026-12-24-live-session.jsonl`: 23 live turns with a real voice after the echo fix. In the first 17, `first_audio_ms` leaves out about 183 ms of speaker delay. The last 6 were recorded after the speaker fix and include it.
+- `2026-12-24-echo-loop.jsonl`: the live session where Lumen answered its own voice (docs/09, Finding 5). Don't use its timings as normal latency.
+
 The output below is from the second run of each experiment. Each can be repeated with `uv run python scripts/experiments.py <name>`.
 
 ## preroll
@@ -60,6 +63,8 @@ Independently timed, not from the app's log:
 | Interruption to silence | 414, 417, 410 ms | 454, 436, 457 ms |
 | Turns logged | 33 of 33 | 33 of 33 |
 
+Run 3, after the echo fix and with `voice_interrupt` on: first audio 595 / 1,659 ms, interruption to silence 483, 468 and 467 ms, 33 of 33 turns logged. The log is `2026-12-24-rehearsal-run3.jsonl`.
+
 ## realvoice
 
 50 prompts read once by one speaker (the author) into the laptop microphone. The recordings themselves are personal, so they stay in `data/testsets/voice/`, which isn't in git. Only clips with a wrong word or a wrong action are listed.
@@ -92,3 +97,16 @@ wer_norm=0.095 (95% 0.041 to 0.159) action_right=47/50
 | Time p95 | 438 and 186 ms | 1,434 and 1,065 ms |
 
 Scaling each clip to a fixed peak (0.1, 0.3, 0.5 or 0.9 of full scale) before Moonshine gave a WER of 9.8, 10.6, 8.6 and 8.4%, against 9.5% unscaled. That's a change of a few words over 50 clips, so no gain step was added.
+
+## wakeecho
+
+One run, 24 December 2026, after the echo fix.
+
+```
+echo_vs_voice=0.0 heard=20/20 false_before=0 ms_after_phrase={'n': 20, 'p50': -6.1, 'p95': 60.2}
+echo_vs_voice=0.25 heard=19/20 false_before=0 ms_after_phrase={'n': 19, 'p50': 50.0, 'p95': 192.4}
+echo_vs_voice=0.5 heard=12/20 false_before=0 ms_after_phrase={'n': 12, 'p50': 223.8, 'p95': 341.9}
+echo_vs_voice=0.75 heard=4/20 false_before=0 ms_after_phrase={'n': 4, 'p50': 174.2, 'p95': 213.0}
+echo_vs_voice=1.0 heard=2/20 false_before=0 ms_after_phrase={'n': 2, 'p50': 121.6, 'p95': 121.6}
+echo_vs_voice=1.5 heard=1/20 false_before=0 ms_after_phrase={'n': 1, 'p50': 124.3, 'p95': 124.3}
+```

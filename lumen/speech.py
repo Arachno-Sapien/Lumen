@@ -1,17 +1,27 @@
 """Piper TTS wrapper and pipelined sentence playback with barge-in stop."""
 
 import asyncio
+import json
 from pathlib import Path
 from typing import AsyncIterator, Awaitable, Callable
 
 import numpy as np
 
 
-def piper_voice(path: Path, threads: int = 3) -> tuple[Callable[[str], np.ndarray], int]:
-    """Load a Piper voice with an explicit ORT thread budget and return (synth, sample_rate)."""
-    import onnxruntime as ort
-    from piper import PiperVoice
+def piper_voice(models: Path, name: str, threads: int = 3) -> tuple[Callable[[str], np.ndarray], int]:
+    """Load a Piper voice, "name" or "name:speaker", and return (synth, sample_rate)."""
+    file, _, speaker = name.partition(":")
+    path = models / f"{file}.onnx"
+    if path.parent != models or not path.exists():
+        raise ValueError(f"Unknown voice {name!r}: {file}.onnx is not in {models}. Run scripts/setup_models.py.")
+    speakers = json.loads(Path(f"{path}.json").read_text(encoding="utf-8")).get("speaker_id_map") or {}
+    if speaker and speaker not in speakers:
+        raise ValueError(f"Unknown voice {name!r}: {file} has no speaker {speaker!r}")
 
+    import onnxruntime as ort
+    from piper import PiperVoice, SynthesisConfig
+
+    settings = SynthesisConfig(speaker_id=speakers[speaker]) if speaker else None
     voice = PiperVoice.load(str(path))
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = threads
@@ -21,7 +31,7 @@ def piper_voice(path: Path, threads: int = 3) -> tuple[Callable[[str], np.ndarra
     )
 
     def synth(text: str) -> np.ndarray:
-        chunks = [c.audio_int16_array for c in voice.synthesize(text)]
+        chunks = [c.audio_int16_array for c in voice.synthesize(text, settings)]
         if not chunks:
             return np.zeros(0, dtype=np.int16)
         return np.concatenate(chunks)

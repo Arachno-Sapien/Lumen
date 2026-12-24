@@ -42,7 +42,7 @@ The question behind the project: how much of a private, camera-aware voice assis
 | Phase | Part | Built | Tested |
 |---|---|---|---|
 | 0 | Benchmark harness and model selection | yes | yes, on the reference laptop |
-| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | 65 fast and 9 slow automated tests, two 33-turn rehearsals with a synthetic voice. 50 real recordings scored. Live turns with a real voice and Wi-Fi-off runs pending. |
+| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | 65 fast and 12 slow automated tests, two 33-turn rehearsals with a synthetic voice. 50 real recordings scored. Live turns with a real voice and Wi-Fi-off runs pending. |
 | 1 | Optional API model provider | yes | automated tests only, not run against a real provider |
 | 2 | Scene questions and reading through the webcam | no | model speed only |
 | 3 | Phone client | no | no |
@@ -94,6 +94,7 @@ Planned improvements, with expected effect:
 |---|---|---|
 | Send the GPU a small request when speech starts, so it's already at full clock speed when the text arrives | up to about 200 ms per chat turn | Derived from the idle-clock result in section 7 |
 | Streaming transcription during speech | removes most of the 105 ms transcription step | Published approach [[3]](10-references.md#ref-3), untested here |
+| Echo cancellation, so users can talk over Lumen on open speakers | natural interruption without headphones | Standard practice in calling software, untested here |
 | Model-based end-of-turn detection instead of fixed silence | shorter wait after complete sentences, longer after unfinished ones | Published direction [[10]](10-references.md#ref-10), untested here |
 
 ### 6.2 Listening all day (Phase 1, built)
@@ -258,6 +259,21 @@ The accuracy difference is far smaller than the uncertainty. The same model scor
 
 Routing was more forgiving. Lumen chose the right action for 47 of 50 recordings (94%, interval 84 to 98%), against 49 of 50 when given the written text. A sentence can contain a wrong word and still ask for the right thing.
 
+### Live session: first real conversation
+
+One speaker, laptop microphone and speakers, 17 turns on 24 December 2026 ([log](results/2026-12-24-live-session.jsonl)). One turn was interrupted before Lumen spoke, which leaves 16 timings.
+
+| | Logged | With 0.18 s speaker delay |
+|---|---|---|
+| Time to first audio, p50 | 1,108 ms | about 1,290 ms |
+| Time to first audio, p95 | 1,616 ms | about 1,800 ms |
+| Rule-handled commands, median (n = 5) | 495 ms | about 678 ms |
+| Chat, median (n = 9) | 1313 ms | about 1496 ms |
+
+The app didn't count the time sound takes to leave the speaker until after this session, so the logged values are too low by the delay the audio driver reports. The rehearsals used a fake speaker and leave it out too. The user also reported skipped words in Lumen's speech. The likely cause, reopening the speaker for every sentence, was then removed, and in a second short session (6 more turns, the last rows of the log, with the speaker delay already included) the user reported that sentence endings sounded right.
+
+Sixteen turns are too few for a claim. Collect at least 100 for the paper.
+
 ### Finding 1: silence before speech can blank out a recogniser
 
 Moonshine base transcribed the test commands well alone, but returned an empty string when quiet audio came first.
@@ -299,13 +315,31 @@ Time to detect an interruption is roughly a ramp-up of 64 ms plus 32 ms for ever
 | 5 | 224 ms | 39 to 40 of 50 |
 | 7 (current) | 288 to 320 ms | 25 to 28 of 50 |
 
-(Ranges come from two runs, because the synthetic voice varies a little.) Fewer frames react faster but make it more likely that Lumen hears itself through the speakers and stops. The right value depends on the room and has to be found with a real microphone.
+(Ranges come from two runs, because the synthetic voice varies a little.) Fewer frames react faster but make it more likely that Lumen hears itself through the speakers and stops. A live test then settled it for open speakers: even 7 frames is too few (Finding 5). These numbers therefore apply to headphones only.
 
 ### Finding 4: the right action can carry the wrong content
 
 Choosing the action correctly isn't enough when the words themselves matter. "Where did I leave my keys?" was heard as "my teeth", so a search would look for the wrong thing. Of 7 spoken facts to remember, 3 had a wrong word: "locker code" became "local code", "2000 rupees" became "copies" and "blue pot" became "blue part". A sighted user would notice on a screen. A blind user would only find out later.
 
 This leads to a design rule for Phase 6: read each fact back before saving it. It also suggests reporting two numbers in the paper, whether the action was right and whether its content was right.
+
+### Finding 5: on speakers, the assistant talked to itself
+
+In the first live session on laptop speakers, one question set off a loop. Lumen's microphone picked up its own voice, took it for the user interrupting, stopped, answered its own words and heard itself again: 24 turns in 50 seconds, 23 of them marked as interrupted ([log](results/2026-12-24-echo-loop.jsonl)). Requiring 7 loud speech frames in a row was meant to prevent this and didn't. The two rehearsals had missed it because the simulated microphone never received Lumen's own output. A simulated room with echo reproduced it: 31 turns from one question before the fix, 1 after.
+
+The fix is that ordinary speech no longer interrupts Lumen on speakers. Enter does, and so does the wake word, but only when the echo is weak:
+
+| Loudness of Lumen's voice at the mic, relative to the user's | "Hey Jarvis" detected |
+|---|---|
+| none | 20 of 20 |
+| 0.25 | 19 of 20 |
+| 0.5 | 12 of 20 |
+| 0.75 | 4 of 20 |
+| 1.0 | 2 of 20 |
+
+(Synthetic voices mixed by computer, `scripts/experiments.py wakeecho`.) Enter worked in the simulated room even with Lumen four times louder than the user.
+
+For the paper, this is a second case where parts that pass alone fail together, and a warning about test setups: a fake microphone that leaves out the speaker hides the fault completely. Natural interruption on open speakers needs echo cancellation, which is planned. For blind users this matters, because pressing a key means finding the laptop first.
 
 ## 8. What someone's day could look like (planned features)
 
@@ -344,8 +378,10 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 ## 10. Limitations
 
 - One laptop, one operating system. Results may not carry over to other hardware.
-- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences and one room.
+- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 17 live turns and one room.
 - The 50 prompts overlap with the sentences used to develop the router, so 47 of 50 says more about speech recognition than about routing new requests.
+- On laptop speakers, interrupting takes the Enter key or a wake word that often goes unheard over Lumen's own voice.
+- Rehearsal latencies leave out the speaker's own delay, about 0.18 s or more on this laptop.
 - Samples are small: 27 commands and 3 interruptions per run.
 - The router's test sentences came from the project itself, and the second set influenced the rules.
 - A 2B model makes mistakes that larger ones don't. Local processing is a trade, not a free gain.
@@ -357,7 +393,7 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 
 | Safe to claim now | Not yet |
 |---|---|
-| A voice assistant with a vision-capable 2B model runs in 2.6 GB of VRAM on a 4 GB laptop | Live conversation speed with real voices, or accuracy for other speakers and accents |
+| A voice assistant with a vision-capable 2B model runs in 2.6 GB of VRAM on a 4 GB laptop | Accuracy for other speakers and accents, or live speed over a large sample |
 | With synthetic speech, half of replies start within about 0.6 s and 95% within about 1.6 s | It helps blind users |
 | For one speaker, 94% of 50 recorded commands led to the right action despite a 9.5% word error rate | That the content of those commands was always right (it wasn't) |
 | Rules plus constrained output beat native tool calling on small tests with this model | Its routing accuracy on unseen requests |

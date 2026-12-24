@@ -77,7 +77,8 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 - Evidence: Piper produced a first sentence in 97 ms (RTF 0.053). Kokoro int8 took 778 ms. Splitting Kokoro's time showed the phonemizer costs about 0 ms and the model itself has a floor of about 500 ms even for one word, so no caching of phonemes can fix it. The fp32 Kokoro model was slower still (1,062 ms).
 - Kokoro sounds noticeably more natural, so it stays available. With Kokoro chosen, the voice budget becomes about 1.5 s instead of about 0.9 s. To hide part of that, pre-synthesize a few short openers ("Sure.", "Okay.", "Let me look.") at startup and play one while the real first sentence renders.
 - Licensing: the `piper-tts` package is GPL-3.0 (piper1-gpl). The bundled `lessac` voice was trained on the Blizzard 2013 dataset, which is limited to non-commercial use. Both are fine for coursework. See D14 for what that means if the project is ever distributed.
-- Revisit when: a CC BY voice with similar quality is found (needed before any public release), or Kokoro gets a smaller or faster export.
+- British voices (24 December 2026): `en_GB-vctk-medium` (CC BY 4.0) and `en_GB-northern_english_male-medium` (CC BY-SA 4.0) are installed, as fast as lessac, and usable commercially. Cloning a real actor's voice, such as the one used for JARVIS in the films, is out of scope: it would use someone's voice without consent.
+- Revisit when: one of those is chosen as the default (needed before any commercial release), or Kokoro gets a smaller or faster export.
 
 ### D5. Silero VAD v6 and openWakeWord stay as planned
 
@@ -245,7 +246,7 @@ Exit criteria:
 
 - Voice p50 under 1.5 s and p95 under 2.5 s over 30 spoken commands, read from `turns.jsonl`
 - Routing accuracy 90% or more on the labelled set
-- Barge-in stops audio within 300 ms
+- Barge-in stops audio within 300 ms (Enter or wake word on speakers, talking over it on headphones; see docs/09, Finding 5)
 - Idle CPU under 5% with the wake word on
 - WER measured on 50 real recordings of your own voice (not synthetic), and recorded in docs/02
 - A full conversation works with Wi-Fi off

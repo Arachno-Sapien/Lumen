@@ -8,7 +8,7 @@ This repository contains only Lumen's own files plus the license texts in [licen
 
 | Part | Terms | What to do |
 |---|---|---|
-| Piper voice `en_US-lessac-medium` | Trained on the Blizzard 2013 data, whose license allows research purposes only and excludes commercial use ([model card](https://huggingface.co/rhasspy/piper-voices/raw/main/en/en_US/lessac/medium/MODEL_CARD), [data license](https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html)) | Fine for coursework and research. Replace it before any commercial use, and before shipping a bundle that contains it. |
+| Piper voice `en_US-lessac-medium` | Trained on the Blizzard 2013 data, whose license allows research purposes only and excludes commercial use ([model card](https://huggingface.co/rhasspy/piper-voices/raw/main/en/en_US/lessac/medium/MODEL_CARD), [data license](https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html)) | Fine for coursework and research. Replace it before any commercial use, and before shipping a bundle that contains it. Two replacements are already installed: pick one of the `en_GB` voices below with `uv run python -m lumen.voices`. |
 | openWakeWord pre-trained models, including "hey jarvis" | [CC BY-NC-SA 4.0](licenses/CC-BY-NC-SA-4.0.txt) | Same. The planned "hey Lumen" model (Phase 7) replaces it. |
 
 The GPL lets anyone use Lumen's code commercially. These two downloads don't, so a commercial user has to swap them.
@@ -28,6 +28,8 @@ Models and programs:
 | openWakeWord code and speech embedding model | Apache-2.0 | openWakeWord authors, Google | [Apache-2.0](licenses/Apache-2.0.txt) |
 | openWakeWord pre-trained wake words | CC BY-NC-SA 4.0 | openWakeWord authors | [text](licenses/CC-BY-NC-SA-4.0.txt) |
 | Piper voice `lessac` | research use only, see above | Voice Factory International, Lessac Technologies (training data) | links above |
+| Piper voice `en_GB-vctk-medium` (optional) | CC BY 4.0. Credit the authors when you share it or its recordings. | CSTR VCTK Corpus, University of Edinburgh ([source](https://datashare.ed.ac.uk/handle/10283/3443)). Tuned from a voice trained on NVIDIA's Hi-Fi TTS data, also CC BY 4.0. | [text](licenses/CC-BY-4.0.txt) |
+| Piper voice `en_GB-northern_english_male-medium` (optional) | CC BY-SA 4.0. Credit the authors, and share adapted versions under the same license. | OpenSLR 83 dataset ([source](https://www.openslr.org/83/)) | [text](licenses/CC-BY-SA-4.0.txt) |
 | Kokoro-82M (optional voice, used in benchmarks) | Apache-2.0 | hexgrad | [Apache-2.0](licenses/Apache-2.0.txt) |
 | RF-DETR Nano (benchmarks now, app in Phase 4) | Apache-2.0 | 2025 Roboflow, Inc. | [Apache-2.0](licenses/Apache-2.0.txt) |
 | DINOv2 small (benchmarks now, app in Phase 5) | Apache-2.0 | Meta Platforms, Inc. and affiliates | [Apache-2.0](licenses/Apache-2.0.txt) |
@@ -77,7 +79,7 @@ Checked now, so there are no surprises later. Check again when each one is added
 | 6 | `sqlcipher3` Python package | Zlib (the older `sqlcipher3-binary` says MIT) | yes |
 | 6 | keyring | MIT | yes |
 | 7 | Own "hey Lumen" wake word | your choice, but the training data's terms carry over | check every dataset used |
-| 7 | A replacement Piper voice | must allow commercial use and redistribution, for example CC0 or CC BY | read its `MODEL_CARD` |
+| any | Another Piper voice | varies by voice, and some allow no commercial use (`en_GB-alan` is one) | read its `MODEL_CARD` first |
 | 8 | Grounding DINO, SAM 2 | Apache-2.0 | yes, used offline for labelling |
 | 8 | PyTorch, torchvision, transformers, rfdetr (export and training only) | BSD-style, Apache-2.0 | yes |
 | 8 | Ultralytics YOLO | AGPL-3.0 | not used. Adding it would put AGPL duties on the combined program. |

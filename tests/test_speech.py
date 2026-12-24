@@ -57,8 +57,30 @@ def test_stop_ends_playback_quickly():
 
 @pytest.mark.slow
 def test_piper_first_sentence_under_250ms():
-    synth, sr = piper_voice(MODELS / "en_US-lessac-medium.onnx")
+    synth, sr = piper_voice(MODELS, "en_US-lessac-medium")
     synth("Ready.")
     t0 = time.perf_counter()
     a = synth("Sure, here is what I can see.")
     assert sr == 22050 and a.dtype == np.int16 and (time.perf_counter() - t0) < 0.25
+
+
+@pytest.mark.slow
+def test_voice_can_pick_a_speaker():
+    from pathlib import Path
+
+    from lumen.speech import piper_voice
+
+    models = Path(__file__).resolve().parent.parent / "data" / "models"
+    deep, rate = piper_voice(models, "en_GB-vctk-medium:p254")
+    light, _ = piper_voice(models, "en_GB-vctk-medium:p273")
+    assert rate == 22050 and len(deep("Hello there.")) != len(light("Hello there."))
+
+
+@pytest.mark.parametrize("voice", ["no_such_voice", "../secrets", "en_GB-vctk-medium:p999"])
+def test_unknown_voice_gives_clear_error(tmp_path, voice):
+    from lumen.speech import piper_voice
+
+    (tmp_path / "en_GB-vctk-medium.onnx").write_bytes(b"")
+    (tmp_path / "en_GB-vctk-medium.onnx.json").write_text('{"speaker_id_map": {"p254": 1}}')
+    with pytest.raises(ValueError, match="voice"):
+        piper_voice(tmp_path, voice)

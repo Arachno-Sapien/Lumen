@@ -44,6 +44,9 @@ uv run python scripts/setup_models.py
 uv run python -m lumen
 ```
 ```bash
+uv run python -m lumen.voices
+```
+```bash
 uv run pytest
 ```
 ```bash

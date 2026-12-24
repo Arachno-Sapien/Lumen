@@ -47,9 +47,9 @@ class Endpointer:
         self.end_silence_frames = max(1, math.ceil(end_silence_ms / frame_ms))
         self.end_silence_s = self.end_silence_frames * frame_ms / 1000
         self.max_utterance_frames = max(1, math.ceil(max_utterance_ms / frame_ms))
-        self._reset()
+        self.reset()
 
-    def _reset(self) -> None:
+    def reset(self) -> None:
         self._started = False
         self._speech_frames = 0
         self._silence_frames = 0
@@ -76,11 +76,11 @@ class Endpointer:
         else:
             self._silence_frames += 1
             if self._silence_frames >= self.end_silence_frames:
-                self._reset()
+                self.reset()
                 return "end"
 
         if self._total_frames >= self.max_utterance_frames:
-            self._reset()
+            self.reset()
             return "end"
 
         return None
@@ -227,6 +227,11 @@ class Ears:
         self._on_start = on_start
         self.last_prob: float = 0.0
         self._barge_streak: int = 0
+        self._drop = False
+
+    def drop(self) -> None:
+        """Forget audio heard so far, so Lumen's own voice isn't glued to the user's command."""
+        self._drop = True
 
     def barge_in(self, speaking: bool) -> bool:
         if not speaking:
@@ -257,6 +262,12 @@ class Ears:
             self.last_prob = p
             if self._on_frame is not None:
                 self._on_frame(arr, p)
+            if self._drop:
+                self._drop = capturing = False
+                preroll.clear()
+                active.clear()
+                self._endpointer.reset()
+                continue
 
             ev = self._endpointer.feed(p)
             if not capturing:

@@ -192,3 +192,112 @@ def test_run_loop_hears_commands_after_quiet(monkeypatch, tmp_path, speech_16k):
     assert [r["route"] for r in rows] == ["time", "date"]
     for row, real in zip(rows, true_ms):
         assert row["first_audio_ms"] == pytest.approx(real, abs=150)
+
+
+def _room(monkeypatch, tmp_path, speech_16k, script, echo_peak=1600, voice_interrupt=None):
+    """Run the real loop in a simulated room: the mic hears the user plus Lumen's own speaker output.
+
+    script is a list of (when, text). when is "quiet" (Lumen is silent), "talking" (1 s into a reply)
+    or "enter" (the same, but the user presses Enter first).
+    Returns the logged turns and the number of times playback was cut off.
+    """
+    import dataclasses
+
+    import lumen.__main__ as app
+    from scipy.signal import resample_poly
+
+    rng, loop_state = np.random.default_rng(0), {"cuts": 0, "since": None, "last": 0.0, "enter": False}
+    echo = np.zeros(0)
+
+    class Room:
+        async def frames(self):
+            nonlocal echo
+            due, pending, user, done_at = time.perf_counter(), list(script), np.zeros(0), None
+            start = due
+            while True:
+                due += 0.032
+                await asyncio.sleep(max(0.0, due - time.perf_counter()))
+                now = time.perf_counter()
+                talking = loop_state["since"] is not None
+                if not len(user) and pending:
+                    when, text = pending[0]
+                    ready = (talking and now - loop_state["since"] > 1.0) if when != "quiet" else (
+                        not talking and now - max(loop_state["last"], start) > 1.5)
+                    if ready:
+                        pending.pop(0)
+                        loop_state["enter"] = when == "enter"
+                        a = speech_16k(text)
+                        user = a / np.abs(a).max() * 1600  # the level of the author's real recordings
+                if pending or len(user) or talking:
+                    done_at = None
+                elif done_at is None:
+                    done_at = now
+                if (done_at and now - done_at > 3) or now - start > 45:
+                    return
+                mix = rng.normal(0, 20, 512)
+                mix[: len(user[:512])] += user[:512]
+                mix[: len(echo[:512])] += echo[:512]
+                user, echo = user[512:], echo[512:]
+                yield np.clip(mix, -32768, 32767).astype(np.int16)
+
+        async def play(self, audio, rate):
+            nonlocal echo
+            a = resample_poly(audio.astype(float), 16000, rate)
+            echo = np.concatenate([np.zeros(1600), a / max(np.abs(a).max(), 1) * echo_peak])  # 100 ms room delay
+            loop_state["since"] = loop_state["since"] or time.perf_counter()
+            try:
+                await asyncio.sleep(len(audio) / rate)
+            finally:
+                loop_state["since"], loop_state["last"] = None, time.perf_counter()
+
+        def stop_playback(self):
+            nonlocal echo
+            echo = np.zeros(0)
+            loop_state["cuts"] += 1
+
+    class LongBrain:
+        async def reply(self, text):
+            yield (
+                "The sky looks blue because air scatters short blue waves of sunlight much more than long red ones, "
+                "so blue light reaches your eyes from every direction while you look up on a clear day."
+            )
+
+    def enter_pressed():
+        was, loop_state["enter"] = loop_state["enter"], False
+        return was
+
+    monkeypatch.setattr(app, "LaptopAudio", Room)
+    monkeypatch.setattr(app, "enter_pressed", enter_pressed)
+    monkeypatch.setattr(app, "TURNS_LOG", tmp_path / "turns.jsonl")
+    monkeypatch.setattr(app, "brain_from_config", lambda cfg, client: LongBrain())
+    if voice_interrupt is not None:
+        real_load = app.load
+        monkeypatch.setattr(app, "load", lambda p: dataclasses.replace(real_load(p), voice_interrupt=voice_interrupt))
+    asyncio.run(app.run_loop())
+    return [json.loads(x) for x in (tmp_path / "turns.jsonl").read_text().splitlines()], loop_state["cuts"]
+
+
+@pytest.mark.slow
+def test_lumen_does_not_answer_its_own_voice(monkeypatch, tmp_path, speech_16k):
+    rows, cuts = _room(monkeypatch, tmp_path, speech_16k, [("quiet", "Hey Jarvis, why is the sky blue?")])
+    assert (len(rows), cuts) == (1, 0)
+
+
+@pytest.mark.slow
+def test_wake_word_interrupts_over_own_voice(monkeypatch, tmp_path, speech_16k):
+    """With quiet speakers. Louder echo hides the wake word: scripts/experiments.py wakeecho."""
+    rows, cuts = _room(
+        monkeypatch, tmp_path, speech_16k,
+        [("quiet", "Hey Jarvis, why is the sky blue?"), ("talking", "Hey Jarvis, what time is it?")], echo_peak=200,
+    )
+    assert [r["route"] for r in rows] == ["chat", "time"] and cuts == 1
+    assert [r["barge_in"] for r in rows] == [True, False]
+
+
+@pytest.mark.slow
+def test_enter_interrupts_even_with_loud_speakers(monkeypatch, tmp_path, speech_16k):
+    rows, cuts = _room(
+        monkeypatch, tmp_path, speech_16k,
+        [("quiet", "Hey Jarvis, why is the sky blue?"), ("enter", "What time is it?")], echo_peak=6400,
+    )
+    assert [r["route"] for r in rows] == ["chat", "time"] and cuts == 1

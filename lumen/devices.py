@@ -1,6 +1,7 @@
 """Laptop microphone, speaker, bounded queue helper, and push-to-talk key check."""
 
 import asyncio
+import threading
 from typing import AsyncIterator
 
 import numpy as np
@@ -39,6 +40,10 @@ class LaptopAudio:
     def __init__(self, block: int = 512, rate: int = 16000) -> None:
         self.block = block
         self.rate = rate
+        self._out = None
+        self._out_rate: int | None = None
+        self._pending = np.zeros(0, dtype=np.int16)
+        self._lock = threading.Lock()
 
     async def frames(self) -> AsyncIterator[np.ndarray]:
         import sounddevice as sd
@@ -74,25 +79,48 @@ class LaptopAudio:
                 "Check Windows Settings > System > Sound > Input."
             ) from e
 
+    @property
+    def latency(self) -> float:
+        """Seconds between handing audio to the speaker stream and hearing it, as the driver reports it."""
+        return self._out.latency if self._out is not None else 0.0
+
+    def _fill(self, out, n: int, _time, _status) -> None:
+        with self._lock:
+            chunk, self._pending = self._pending[:n], self._pending[n:]
+        out[: len(chunk), 0] = chunk
+        out[len(chunk) :] = 0
+
     async def play(self, audio: np.ndarray, rate: int) -> None:
+        """Play audio through one speaker stream that stays open for the whole session.
+
+        Opening a stream per sentence cut the end off the sentence before it.
+        """
         import sounddevice as sd
 
         if len(audio) == 0:
             return
         try:
-            sd.play(audio, samplerate=rate, blocking=False)
-            while True:
-                stream = sd.get_stream()
-                if stream is None or not stream.active:
-                    break
-                await asyncio.sleep(0.02)
+            if self._out_rate != rate:
+                self.close()
+                self._out = sd.OutputStream(samplerate=rate, channels=1, dtype="int16", callback=self._fill)
+                self._out.start()
+                self._out_rate = rate
+            with self._lock:
+                self._pending = np.concatenate([self._pending, audio])
+            while len(self._pending):
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(self._out.latency)
         except asyncio.CancelledError:
-            sd.stop()
+            self.stop_playback()
             raise
         except sd.PortAudioError as e:
             raise DeviceError(f"Speaker playback failed at {rate} Hz: {e}.") from e
 
     def stop_playback(self) -> None:
-        import sounddevice as sd
+        with self._lock:
+            self._pending = self._pending[:0]
 
-        sd.stop()
+    def close(self) -> None:
+        if self._out is not None:
+            self._out.close()
+            self._out = self._out_rate = None

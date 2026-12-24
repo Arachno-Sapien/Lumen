@@ -29,9 +29,9 @@ Where it stands on 24 December 2026:
 
 | Check | Limit | Result |
 |---|---|---|
-| Voice latency p50 / p95 | 1.5 s / 2.5 s | passes with a synthetic voice (0.60 s / 1.62 s), real voice pending |
+| Voice latency p50 / p95 | 1.5 s / 2.5 s | passing so far with a real voice: about 1.3 s / 1.8 s over 16 spoken turns (1.11 / 1.62 s logged, plus 0.18 s of speaker delay). 30 turns needed. |
 | Router accuracy | 90% | 98.2% (107 of 109) and 90.5% (38 of 42), fresh test set pending |
-| Barge-in | 300 ms | fails: 410 to 457 ms |
+| Barge-in | 300 ms | on speakers: Enter works at once, talking over Lumen doesn't work without echo cancellation. With headphones, talking over it takes 410 to 483 ms. |
 | Idle CPU | 5% | passes: 0.32% |
 | Word error rate on 50 real recordings | about 10% | borderline pass: 9.5% (raw 11.0%), 95% interval 4 to 16%, one speaker |
 | Right action from those recordings | none set | 47 of 50 |
@@ -147,7 +147,7 @@ The "8 of 10" checks above are fine as a go/no-go test while building. For a cla
 | Qwen3-VL 2B too weak for some vision questions | High | Medium | Quality switch to 4B with partial offload for reading tasks. Clear "I'm not sure" wording. |
 | Voice latency over budget on this CPU | Low (measured inside budget) | High | Moonshine is in use. Next step if needed: a streaming STT model or a shorter silence timeout. |
 | Ollama tool calling unreliable on the 2B model | Confirmed (2 of 6) | Medium | Solved with the rule router and JSON-schema fallback. |
-| Echo from laptop speakers triggers barge-in | High (laptop mode) | Medium | Headphones, half-duplex threshold, AEC only if needed |
+| Echo from laptop speakers triggers barge-in | Happened (24 December 2026) | High | Fixed by interrupting with Enter or the wake word only. Echo cancellation is the next step. |
 | Python 3.12 wheel gaps (SQLCipher on Windows) | Medium | Low | Fallback in docs/05 |
 | iGPU slower than CPU for the detector | Medium | Low | Measure. Use the CPU with 2 threads if so. |
 | Phone browser differences (iOS Safari audio) | Medium | Medium | Test on both platforms in Phase 3. A user gesture is needed to start audio on iOS. |

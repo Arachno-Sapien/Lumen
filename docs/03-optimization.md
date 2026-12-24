@@ -115,9 +115,11 @@ segments, info = model.transcribe(
 )
 ```
 
-TTS streaming: split the LLM's token stream into sentences on `.`, `!` and `?` followed by a space. The first sentence can be as short as 5 characters, so speech starts early. Later ones need at least 20, so "Dr." doesn't become its own sentence. Synthesize sentence 1 while the LLM produces sentence 2. Prompt the model to open with a short first sentence ("Sure." or a direct answer), which gets audio out faster.
+TTS streaming: split the LLM's token stream into sentences on `.`, `!` and `?` followed by a space. The first sentence can be as short as 5 characters, so speech starts early. Later ones need at least 20 characters, so "Dr." doesn't become its own sentence. Synthesize sentence 1 while the LLM produces sentence 2. Prompt the model to open with a short first sentence ("Sure." or a direct answer), which gets audio out faster.
 
-Barge-in: while speaking, if VAD sees 7 speech frames in a row (224 ms), stop playback, clear the TTS queue and cancel the turn task. Cancelling closes the Ollama stream, which frees the GPU right away. This misses the 300 ms target: speech has to ramp up before the VAD is confident, so typical detection takes about 290 to 320 ms, and stopping took 410 to 457 ms in the rehearsals. Four frames would bring typical detection to 192 ms, but could let Lumen interrupt itself through the laptop speakers. That needs a real-microphone test before it changes.
+Playback: one speaker stream opens at startup and stays open. Opening a new one for each sentence blocked the event loop for about 100 ms each time and cut sentence endings on the reference laptop.
+
+Barge-in: by default, only Enter or the wake word stops a reply, because on speakers Lumen can't tell its own voice from the user's. The rest of this paragraph is about talk-over interruption, which is for headphones (`voice_interrupt = true`). While speaking, if VAD sees 7 speech frames in a row (224 ms), stop playback, clear the TTS queue and cancel the turn task. Cancelling closes the Ollama stream, which frees the GPU right away. This misses the 300 ms target: speech has to ramp up before the VAD is confident, so typical detection takes about 290 to 320 ms, and stopping took 410 to 483 ms in the rehearsals. Four frames would bring typical detection to 192 ms, but could let Lumen interrupt itself through the laptop speakers. That needs a real-microphone test before it changes.
 
 ## Vision pipeline details
 
@@ -163,7 +165,7 @@ The app writes one JSON line per turn to `data/logs/turns.jsonl`:
 {"at": "2026-12-24T20:42:53", "stt_ms": 120.0, "route": "chat", "route_ms": 352.8, "first_sentence_ms": 907.9, "first_audio_ms": 1005.1, "barge_in": false}
 ```
 
-`stt_ms` and `route_ms` are durations. `first_sentence_ms` and `first_audio_ms` count from the moment the user stopped talking, so they include the 300 ms end-of-speech wait. (Logs made before 24 December 2026 left that wait out and read about 320 ms too low.) A turn with no spoken reply logs `null`. A crash inside a turn adds an `error` field with the exception type.
+`stt_ms` and `route_ms` are durations. `first_sentence_ms` and `first_audio_ms` count from the moment the user stopped talking, so they include the 300 ms end-of-speech wait. `first_audio_ms` also includes the speaker delay the driver reports (0.18 s on the reference laptop). Logs from before the evening of 24 December leave that delay out. (Logs made before 24 December 2026 left that wait out and read about 320 ms too low.) A turn with no spoken reply logs `null`. A crash inside a turn adds an `error` field with the exception type.
 
 `python -m lumen.bench turns` summarises the log. RAM, VRAM and CPU are sampled by `lumen/bench.py`, not per turn.
 

@@ -39,6 +39,22 @@ FILES = {
         "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json?download=true",
         "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
     ),
+    "en_GB-northern_english_male-medium.onnx": (
+        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx?download=true",
+        "41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb",
+    ),
+    "en_GB-northern_english_male-medium.onnx.json": (
+        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json?download=true",
+        "0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013",
+    ),
+    "en_GB-vctk-medium.onnx": (
+        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/vctk/medium/en_GB-vctk-medium.onnx?download=true",
+        "fc3d92d266b1a6c03af2a38215e0eee430ca7fb360f641d7c3dcb17c7670c0f3",
+    ),
+    "en_GB-vctk-medium.onnx.json": (
+        "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/vctk/medium/en_GB-vctk-medium.onnx.json?download=true",
+        "8cc5a7678bf893c35cb6fde5d0812fb7e2b63e1eef54db250afd525277471f2d",
+    ),
     # Test fixture for the bench, not a runtime model (COCO val2017; the photo belongs to its Flickr author, so don't redistribute it).
     "coco-000000039769.jpg": (
         "http://images.cocodataset.org/val2017/000000039769.jpg",
@@ -130,6 +146,11 @@ def main() -> int:
 
     if hasattr(openwakeword.utils, "download_models"):
         openwakeword.utils.download_models()
+
+    if not bad and sys.stdin.isatty():  # unattended runs skip this, or read end-of-input and leave the voice as it is
+        from lumen.voices import choose
+
+        choose()
     return 1 if bad else 0
 
 

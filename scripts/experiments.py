@@ -3,12 +3,14 @@
     uv run python scripts/experiments.py preroll             # empty transcripts vs quiet before speech
     uv run python scripts/experiments.py bargein             # time to detect an interruption
     uv run python scripts/experiments.py gpuidle             # router latency vs idle time before it (needs Ollama)
+    uv run python scripts/experiments.py wakeecho            # does "hey Jarvis" get through Lumen's own voice?
     uv run python scripts/experiments.py realvoice           # your recordings: heard text and chosen action (needs Ollama)
     uv run python scripts/experiments.py rehearse OUT.jsonl  # 33 turns through the real loop (needs Ollama, ~2.5 min)
 
 Except for realvoice, Piper speaks the prompts, so these measure the pipeline, not real-microphone accuracy.
 """
 import asyncio
+import dataclasses
 import sys
 import time
 from pathlib import Path
@@ -31,7 +33,7 @@ rng = np.random.default_rng(0)
 
 
 def make_speaker():
-    synth, _ = piper_voice(app.MODELS / "en_US-lessac-medium.onnx", 3)
+    synth, _ = piper_voice(app.MODELS, "en_US-lessac-medium", 3)
 
     def say(text: str) -> np.ndarray:
         """16 kHz speech with the silence at both ends trimmed off."""
@@ -71,6 +73,32 @@ def bargein() -> None:
                     first[n].append((i + 1 - 32) * 32)
     for n, v in first.items():
         print(f"frames={n} detected={len(v)}/{len(DEFAULT_PROMPTS)} ms={stats(v)} within_300ms={sum(x <= 300 for x in v)}")
+
+
+def wakeecho() -> None:
+    """Mix "Hey Jarvis" with a long spoken answer at different loudness, 20 tries each."""
+    from lumen.audio import WakeWord, default_wakeword_path
+
+    say, wake = make_speaker(), WakeWord(default_wakeword_path())
+    answer = say("The sky looks blue because air scatters short blue waves of sunlight much more than long red ones, "
+                 "so blue light reaches your eyes from every direction while you look up on a clear day.")
+    level = 200.0  # RMS of the author's real recordings
+    for echo in (0.0, 0.25, 0.5, 0.75, 1.0, 1.5):
+        delays, false = [], 0
+        for _ in range(20):
+            call, at = say("Hey Jarvis."), 40 + int(rng.integers(0, 100))
+            mix = answer / np.sqrt(np.mean(answer**2)) * level * echo
+            mix = np.concatenate([mix, np.zeros(FRAME * 60)])
+            start = at * FRAME
+            mix[start : start + len(call)] += call / np.sqrt(np.mean(call**2)) * level
+            wake.hit(np.zeros(16000 * 3, dtype=np.int16))  # flush the last try
+            hits = [i for i, f in enumerate(to_frames(mix, 20)) if wake.hit(f)]
+            end = at + len(call) / FRAME
+            false += any(i < at for i in hits)
+            good = [i + 1 - end for i in hits if at <= i <= end + 20]
+            if good:
+                delays.append(good[0] * 32)
+        print(f"echo_vs_voice={echo} heard={len(delays)}/20 false_before={false} ms_after_phrase={stats(delays) if delays else None}", flush=True)
 
 
 def gpuidle() -> None:
@@ -221,6 +249,8 @@ def rehearse(out: Path) -> None:
             stopped = stopped or time.perf_counter()
 
     app.LaptopAudio, app.enter_pressed, app.TURNS_LOG = FakeAudio, enter_pressed, out
+    real_load = app.load  # this fake room has no echo, like headphones, so talking over Lumen is on
+    app.load = lambda path: dataclasses.replace(real_load(path), voice_interrupt=True)
     asyncio.run(app.run_loop())
     heard = [x for x in first_audio if x is not None]
     print(f"answered={len(heard)}/{len(cmds)} first_audio_ms={stats(heard)} barge_in_stop_ms={[x and round(x) for x in barge]} logged_turns={len(out.read_text().splitlines())}/{len(cmds) + 2 * len(interrupted)}")
@@ -229,7 +259,7 @@ def rehearse(out: Path) -> None:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["rehearse"] and len(sys.argv) == 3:
         rehearse(Path(sys.argv[2]))
-    elif sys.argv[1:] in (["preroll"], ["bargein"], ["gpuidle"], ["realvoice"]):
-        {"preroll": preroll, "bargein": bargein, "gpuidle": gpuidle, "realvoice": realvoice}[sys.argv[1]]()
+    elif sys.argv[1:] in (["preroll"], ["bargein"], ["gpuidle"], ["realvoice"], ["wakeecho"]):
+        {"preroll": preroll, "bargein": bargein, "gpuidle": gpuidle, "realvoice": realvoice, "wakeecho": wakeecho}[sys.argv[1]]()
     else:
         sys.exit(__doc__)

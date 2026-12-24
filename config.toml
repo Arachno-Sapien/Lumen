@@ -4,6 +4,8 @@
 # language = "en"               # "en" uses Moonshine; other codes use Whisper base
 # wake_word = true              # false = push-to-talk only
 # end_silence_ms = 300          # silence duration before an utterance ends
+# voice_interrupt = false       # true = talking over Lumen stops it. Headphones only: with speakers it hears itself
+voice = "en_GB-northern_english_male-medium"  # change with: uv run python -m lumen.voices
 # direction_style = "clock"     # "clock" | "words"
 # bind = "localhost"            # "localhost" | "lan" | "tailscale"
 

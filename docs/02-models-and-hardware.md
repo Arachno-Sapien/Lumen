@@ -14,6 +14,7 @@ The numbers below were measured on that laptop on 3 December 2026 with `lumen/be
 | Voice activity | Silero VAD v6 (file bundled with faster-whisper) | ONNX Runtime, CPU, 1 thread | 2 MB | 0.2 ms per 32 ms frame | under 50 MB | MIT |
 | Wake word | openWakeWord 0.4, bundled "hey jarvis" model for now, custom "hey lumen" model in Phase 7 | ONNX Runtime, CPU, 1 thread | a few MB | 2.5 to 3 ms per 80 ms frame | under 100 MB | Apache 2.0 code. The bundled pre-trained models are CC BY-NC-SA 4.0. |
 | Text to speech | Piper, `en_US-lessac-medium` voice | ONNX Runtime, CPU, 3 threads | 60 MB | first sentence 97 ms, RTF 0.053 | about 0.1 GB | Code GPL-3.0. Voice trained on Blizzard 2013 data: non-commercial use only. |
+| Text to speech (optional British voices) | Piper `en_GB-vctk-medium` (109 speakers) and `en_GB-northern_english_male-medium` | same as above | 77 and 63 MB | first sentence 97 to 140 ms, against 123 ms for lessac in the same run | about 0.1 GB | CC BY 4.0 and CC BY-SA 4.0 |
 | Text to speech (optional natural voice) | Kokoro-82M int8 | ONNX Runtime, CPU, 3 threads | 88 MB | first sentence 778 ms, RTF 0.44 | about 0.35 GB | Apache 2.0 |
 | Object detector | RF-DETR Nano (384 px) | OpenVINO, Intel iGPU | 100 MB | 76 ms (CPU: 200 ms) | about 0.2 GB | Apache 2.0 |
 | Object embeddings (teach mode) | DINOv2 ViT-S/14, 384-d | OpenVINO, Intel iGPU | 84 MB | 16 crops in 291 ms (CPU: 1,054 ms) | about 0.15 GB | Apache 2.0 |
@@ -58,7 +59,9 @@ This Moonshine model is English-only. For Urdu, Hindi, Arabic and other language
 
 Kokoro sounds more natural, but its model costs about 500 ms even for a single word (measured; the phonemizer costs nearly nothing), and 778 ms for a short sentence. Piper produces a first sentence in 97 ms. With Piper, a whole voice turn is about 0.9 s. With Kokoro it's about 1.5 s, right at the limit.
 
-So Piper is the default and Kokoro is a "natural voice" setting. When Kokoro is on, the hub plays a pre-made opener ("Sure.", "Let me look.") while it renders the real first sentence.
+Users pick a voice at the end of setup, or later with `uv run python -m lumen.voices`, which plays each one before saving the choice. Behind it, the `voice` setting in `config.toml` names a Piper voice. For a voice with several speakers, add the speaker after a colon, for example `en_GB-vctk-medium:p254`. Kokoro's British voices took 1.1 to 1.3 s for a short sentence on 24 December, too slow for live replies.
+
+So Piper is the default and Kokoro is a planned "natural voice" setting. When Kokoro is on, the hub plays a pre-made opener ("Sure.", "Let me look.") while it renders the real first sentence.
 
 | Alternative | Trade-off |
 |---|---|
@@ -116,7 +119,7 @@ Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, w
 | LLM first sentence complete | under 600 ms | 287 ms | 290 ms | 126 tokens/s |
 | TTS first sentence audio, Piper | under 250 ms | 97 ms | 107 ms | Kokoro: 778 ms |
 | End-to-end voice (stop talking to first audio) | under 1.5 s | 600 and 605 ms | 1,616 and 1,593 ms | 24 December 2026, two runs of 27 synthetic commands through the real loop, including the 300 ms silence. Chat replies alone: about 1.0 to 1.7 s. Real mic still to do |
-| Barge-in, start of speech to silence | under 300 ms | 414 and 454 ms | | synthetic, two runs of 3 interruptions (410 to 457 ms). Over target: detection needs 7 speech frames |
+| Barge-in, start of speech to silence | under 300 ms | 414 and 454 ms | | talking over Lumen, headphone mode only. Synthetic, three runs of 3 (410 to 483 ms). Over target. On speakers the default is Enter or the wake word (docs/09, Finding 5) |
 | VLM fresh image, first token | | about 850 ms | 912 ms | image prefill about 780 ms |
 | `look()` end to end | under 4 s | about 1.9 s (sum of stages) | | measure in Phase 2 |
 | Detector, RF-DETR Nano, iGPU | | 76 ms | 78 ms | |

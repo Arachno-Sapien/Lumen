@@ -202,7 +202,7 @@ async def run_loop(debug: bool = False) -> None:
             vad = Vad(vad_model_path(), threads=threads["vad"])
             stt = make_stt(cfg.language, MODELS, prof)
             wake = WakeWord(default_wakeword_path()) if cfg.wake_word else None
-            synth, tts_rate = piper_voice(MODELS / f"{prof['tts']}.onnx", threads=threads["tts"])
+            synth, tts_rate = piper_voice(MODELS, cfg.voice or prof["tts"], threads=threads["tts"])
             audio = LaptopAudio()
             brain = brain_from_config(cfg, client)
 
@@ -216,7 +216,7 @@ async def run_loop(debug: bool = False) -> None:
             async def play_and_mark(pcm: np.ndarray) -> None:
                 nonlocal first_audio_ts
                 if first_audio_ts is None:
-                    first_audio_ts = time.perf_counter()
+                    first_audio_ts = time.perf_counter() + getattr(audio, "latency", 0.0)
                 await audio.play(pcm, tts_rate)
 
             mouth = Mouth(synth, play_and_mark)
@@ -243,20 +243,27 @@ async def run_loop(debug: bool = False) -> None:
             barge_in_flag = False
             loop = asyncio.get_running_loop()
 
-            def on_frame(frame: np.ndarray, _prob: float) -> None:
+            def interrupt(now: float) -> None:
                 nonlocal barge_in_flag
+                barge_in_flag = True
+                gate.barge_in(now)
+                mouth.stop()
+                audio.stop_playback()
+                if turn_task is not None and not turn_task.done():
+                    turn_task.cancel()
+
+            def on_frame(frame: np.ndarray, _prob: float) -> None:
                 now = loop.time()
-                if enter_pressed():
-                    gate.arm(now)
+                called = enter_pressed()
                 if wake is not None and not deps.paused and wake.hit(frame):
+                    called = True
+                if called and mouth.speaking:
+                    interrupt(now)
+                    ears.drop()
+                elif called:
                     gate.arm(now)
-                if ears.barge_in(mouth.speaking):
-                    barge_in_flag = True
-                    gate.barge_in(now)
-                    mouth.stop()
-                    audio.stop_playback()
-                    if turn_task is not None and not turn_task.done():
-                        turn_task.cancel()
+                elif cfg.voice_interrupt and ears.barge_in(mouth.speaking):
+                    interrupt(now)
 
             endpointer = Endpointer(end_silence_ms=cfg.end_silence_ms)
             ears = Ears(
