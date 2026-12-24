@@ -3,6 +3,8 @@ name = "lumen"
 version = "0.0.1"
 description = "Private offline voice + vision assistant"
 requires-python = ">=3.12,<3.13"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md", "licenses/*"]
 dependencies = [
     "faster-whisper",
     "onnxruntime",

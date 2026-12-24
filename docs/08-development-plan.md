@@ -135,12 +135,12 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 | Qwen3-VL | Apache 2.0 | none |
 | Moonshine tiny/base | MIT | none |
 | RF-DETR Nano, DINOv2 | Apache 2.0 | none |
-| Piper (`piper-tts`) | GPL-3.0 | If the app is distributed with Piper, the app must be GPL-3.0 compatible. Simplest: license Lumen itself under GPL-3.0. |
-| Piper `lessac` voice | Blizzard 2013 data, non-commercial | Fine for coursework. Swap it for a voice whose MODEL_CARD lists CC BY or public-domain data before any public release. |
+| Piper (`piper-tts`), plus phonemizer and espeak-ng | GPL-3.0-or-later | If the app is distributed with them, the whole must be GPL-3.0 compatible. Lumen itself is GPL-3.0-or-later. |
+| Piper `lessac` voice | Blizzard 2013 data, research use only | Fine for coursework. Swap it for a voice whose MODEL_CARD lists CC BY or public-domain data before any public release. |
 | openWakeWord bundled models | CC BY-NC-SA 4.0 | Train our own wake word (Phase 7). |
 | Kokoro (optional) | Apache 2.0 | none |
 
-Decision: license the repository as GPL-3.0 when it's first published. That keeps every component above compatible.
+Decision: the repository is licensed under GPL-3.0-or-later, done on 24 December 2026 when it was published on GitHub. That covers the code. The `lessac` voice and the bundled wake words still can't be used commercially under any license Lumen picks, so they need replacing before a commercial or bundled release. The full list, including planned components, is in [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ### D15. Battery mode is a hypothesis until measured
 

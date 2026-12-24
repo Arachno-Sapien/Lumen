@@ -25,7 +25,7 @@ These are pass/fail. A change that breaks one does not get merged.
 6. Set thread counts explicitly, following the thread budget in docs/03. Never leave a library on its default, which grabs all 16 threads.
 7. Camera frames and audio stay in memory. Only teach mode writes to disk, and only under `data/objects/`.
 8. Every queue is bounded. When a queue is full, drop the oldest frame or audio chunk. Never let a backlog build up.
-9. Any new model or pipeline stage gets a line in `lumen/bench.py` and a measured number in docs/02 before merge.
+9. Any new model or pipeline stage gets a line in `lumen/bench.py` and a measured number in docs/02 before merge. Any new model, package or tool gets a row in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) in the same commit. Don't add anything that can't be combined with GPL-3.0-or-later.
 10. Answers about medicine, obstacles, traffic or money state how confident the model is. See docs/05.
 11. Keep the code small. No interface with only one implementation, no plugin system, no config option for a value that never changes. Call Ollama's HTTP API directly with `httpx`. API providers use the same `httpx` client with the OpenAI Chat Completions format, so there are exactly two brain backends and no vendor SDKs. Don't add LangChain, LlamaIndex or LiteLLM.
 12. Tests go in `tests/`, one file per module, covering pure logic: routing, spatial words, memory and protocol parsing. Mark tests that need real models with `@pytest.mark.slow`; they're skipped by default.

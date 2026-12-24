@@ -39,7 +39,7 @@ FILES = {
         "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json?download=true",
         "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0",
     ),
-    # Test fixture for the bench, not a runtime model (COCO val2017, CC BY 4.0).
+    # Test fixture for the bench, not a runtime model (COCO val2017; the photo belongs to its Flickr author, so don't redistribute it).
     "coco-000000039769.jpg": (
         "http://images.cocodataset.org/val2017/000000039769.jpg",
         "dea9e7ef97386345f7cff32f9055da4982da5471c48d575146c796ab4563b04e",

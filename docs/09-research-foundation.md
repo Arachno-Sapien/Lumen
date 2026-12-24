@@ -221,7 +221,7 @@ Battery life can't be predicted from the current numbers. Average CPU use is tin
 
 Fine-tuning (Phase 8) suits categories where looking similar isn't enough, such as banknotes. Grounding DINO [[24]](10-references.md#ref-24) and SAM 2 [[25]](10-references.md#ref-25) can propose labels, a person checks them, and the detector is trained overnight on the same laptop. It counts as a success only if it beats stage A on the same test set.
 
-API speech (Phase 9) and the API chat option already built let users with weaker hardware take part, at a stated privacy cost. For research, they give a controlled comparison between local and cloud models inside the same application (RQ6). For languages other than English, small single-language speech models [[4]](10-references.md#ref-4) are worth testing before turning to a cloud service.
+API speech (Phase 9) and the API chat option already built let users with weaker hardware take part, at a stated privacy cost. For research, they give a controlled comparison between local and cloud models inside the same application (RQ6). For languages other than English, small single-language speech models [[4]](10-references.md#ref-4) are worth testing before turning to a cloud service. (Several older non-English Moonshine models are non-commercial. The streaming ones are MIT. See [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).)
 
 ## 7. Results so far
 

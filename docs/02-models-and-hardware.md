@@ -51,7 +51,7 @@ This Moonshine model is English-only. For Urdu, Hindi, Arabic and other language
 | Whisper `small` int8 | 1.7 to 3.4 s, WER 2.8%. Too slow. |
 | Whisper `base` int8 | 0.6 to 1.05 s, WER 5.6%. Kept as the multilingual fallback. |
 | Moonshine `tiny` | 91 ms but WER 11.8%. Too inaccurate. |
-| Moonshine v2 streaming (`moonshine-voice`) | Streams text during speech. Its API is still changing. Re-evaluate later (docs/08 D3). |
+| Moonshine v2 streaming (`moonshine-voice`) | Streams text during speech. Its API is still changing. Re-evaluate later (docs/08 D3). MIT in every language, unlike the older non-English Moonshine models, some of which are non-commercial. |
 | NVIDIA Parakeet TDT 0.6B v3 | Fast and accurate, but 25 European languages only, not Urdu. Not measured. |
 
 ### Text to speech: Piper, with Kokoro optional
@@ -65,7 +65,7 @@ So Piper is the default and Kokoro is a "natural voice" setting. When Kokoro is 
 | Kokoro fp32 | Measured slower than int8 (1,062 ms). Rejected. |
 | Meta MMS-TTS | Covers Urdu and many other languages. CC BY-NC 4.0 and variable quality. Not measured. |
 
-Licensing: Piper's code is GPL-3.0, so if the app is distributed with it, the app must be GPL-compatible. The plan is to license Lumen as GPL-3.0. The lessac voice is non-commercial only. Swap it for a voice whose MODEL_CARD lists CC BY or public-domain training data before any public release.
+Licensing: Piper's code is GPL-3.0-or-later, so if the app is distributed with it, the app must be GPL-compatible. Lumen is licensed under GPL-3.0-or-later. The lessac voice is for research and other non-commercial use only. Swap it for a voice whose MODEL_CARD lists CC BY or public-domain training data before any public release.
 
 ### Detector: RF-DETR Nano on the Intel iGPU
 
