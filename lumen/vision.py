@@ -7,7 +7,7 @@ import numpy as np
 
 READ_PROMPT = (
     "Read out all the text you can see in this picture, word for word, in reading order. Do not explain it or add "
-    "to it. If part of it can't be read clearly, say so. If there is no text, say you can't see any."
+    "to it. If part of it can't be read clearly, say so. If there is no text, answer: I can't see any text."
 )
 
 

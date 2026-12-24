@@ -34,6 +34,19 @@ def enter_pressed() -> bool:
     return pressed
 
 
+def on_battery() -> bool:
+    """True when the laptop is unplugged. A computer without a battery is never on battery."""
+    import psutil
+
+    battery = psutil.sensors_battery()
+    return battery is not None and battery.power_plugged is False
+
+
+def keep_loaded(normal: int | str) -> int | str:
+    """How long Ollama should keep the model after a request: less on battery, so the GPU can sleep."""
+    return "10m" if on_battery() else normal
+
+
 class LaptopAudio:
     """16 kHz mono Int16 mic input and non-blocking speaker output via sounddevice."""
 

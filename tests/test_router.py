@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import json
 from pathlib import Path
 
 import httpx
@@ -45,6 +46,13 @@ def _rows(path: Path):
         ("Do you know what time it is right now?", Route("time", "")),
         ("What colour is this shirt?", Route("look", "What colour is this shirt?")),
         ("Tell me a short joke about cats.", None),
+        ("What are you looking at?", Route("look", "What are you looking at?")),
+        ("What do you see right now?", Route("look", "What do you see right now?")),
+        ("What do you see in Hamlet's character?", None),
+        ("What can you do?", Route("help", "")),
+        ("How do I use this?", Route("help", "")),
+        ("What can you do with leftover rice?", None),
+        ("Help me!", None),
     ],
 )
 def test_rule_route(text, expected):
@@ -94,3 +102,19 @@ def test_router_accuracy(name):
     acc = sum(g.action == a for g, (_, a, _) in zip(got, rows)) / len(rows)
     print(f"{name}: {acc:.2%} on {len(rows)}")
     assert acc >= 0.90
+
+
+def test_routing_keeps_the_model_loaded():
+    sent = []
+
+    async def go():
+        def answer(request):
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, json={"message": {"content": '{"action": "chat", "arg": ""}'}})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+            await route("Why do birds sing?", c, "m")
+            await route("Why do birds sing?", c, "m", "10m")
+
+    asyncio.run(go())
+    assert [b["keep_alive"] for b in sent] == [-1, "10m"]

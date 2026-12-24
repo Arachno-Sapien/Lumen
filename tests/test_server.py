@@ -222,4 +222,57 @@ def test_qr_code_only_for_an_address_a_phone_can_open(capsys):
     assert "THIS computer" in out and "http://localhost:8765/#tok" in out and "\u2588" not in out
     server.show_pairing("https://laptop.example.ts.net/", "tok")
     out = capsys.readouterr().out
-    assert "https://laptop.example.ts.net/#tok" in out and "\u2588" in out and "localhost" not in out
+    assert "https://laptop.example.ts.net/#tok" in out and "\u2588" in out
+    assert out.index("localhost") > out.rindex("\u2588") and "this computer's browser" in out  # said in words, not in the QR code
+
+
+def status(host="laptop.example.ts.net:443", proxy="http://127.0.0.1:8765", https=True, **more):
+    port = host.rpartition(":")[2]
+    return {"TCP": {port: {"HTTPS": https}}, "Web": {host: {"Handlers": {"/": {"Proxy": proxy}}}}, **more}
+
+
+@pytest.mark.parametrize(
+    "given,url",
+    [
+        (status(), "https://laptop.example.ts.net"),
+        (status("laptop.example.ts.net:8443"), "https://laptop.example.ts.net:8443"),
+        (status(proxy="http://127.0.0.1:3000"), ""),  # some other app
+        (status(https=False), ""),  # phones block the microphone there
+        (status(AllowFunnel={"laptop.example.ts.net:443": True}), ""),  # open to the whole internet
+        ({}, ""),
+    ],
+)
+def test_the_phone_address_comes_from_tailscale(given, url):
+    assert server.served_url(given) == url
+
+
+def test_no_tailscale_means_no_address(monkeypatch):
+    def missing(*_, **__):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(server.subprocess, "run", missing)
+    assert server.tailscale_url() == ""
+
+
+def test_page_shows_the_conversation_and_reports_its_camera_side():
+    async def go():
+        phone, sock = server.Phone(), Socket()
+        await phone.show("You", "nobody is connected")  # must not fail
+        await phone.attach(sock)
+        await phone.show("You", "<b>hi</b>")
+        await phone.state("thinking")
+        assert sock.sent == [{"type": "said", "who": "You", "text": "<b>hi</b>"}, {"type": "state", "value": "thinking"}]
+        assert phone.here.is_set() and phone.faces_user is False
+        for sent, side in ((True, True), ("yes", False), (True, True), (False, False)):
+            phone.control({"type": "camera", "faces_user": sent})
+            assert phone.faces_user is side
+
+    asyncio.run(go())
+
+
+def test_page_is_told_when_an_online_model_answers(setup):
+    client, phone, pairing, _ = setup
+    phone.online = "some-model"
+    ws = hello(client, token=pairing.new_token())
+    assert json.loads(ws.receive_text())["online"] == "some-model"
+    ws.close()

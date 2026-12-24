@@ -30,6 +30,7 @@ ACTIONS = (
     "remind",
     "list_reminders",
     "stop_looking",
+    "help",
     "chat",
 )
 
@@ -166,6 +167,14 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
         _const(""),
     ),
     (
+        re.compile(
+            r"^\W*(?:what\s+(?:can|do)\s+you\s+do|what\s+can\s+i\s+(?:say|ask)(?:\s+you)?|how\s+do\s+i\s+use\s+(?:you|this))\W*$",
+            re.I,
+        ),
+        "help",
+        _const(""),
+    ),
+    (
         re.compile(r"\b(?:guide\s+me\s+to|keep\s+looking\s+for|tell\s+me\s+when\s+you\s+see|help\s+me\s+reach)\s+\S", re.I),
         "guide",
         _extract_after(r"(?:guide\s+me\s+to|keep\s+looking\s+for|tell\s+me\s+when\s+you\s+see|help\s+me\s+reach)\s+(?:my\s+|the\s+|a\s+)?(.+)$"),
@@ -247,6 +256,15 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
     # Explicit visual scene questions.
     (
         re.compile(
+            r"^\W*(?:what\s+(?:are\s+you\s+looking\s+at|(?:do|can)\s+you\s+see)|what(?:'s|\s+is)\s+this|(?:can|do)\s+you\s+see\s+this)"
+            r"(?:\s+(?:right\s+)?(?:now|here))?\W*$",
+            re.I,
+        ),
+        "look",
+        _full,
+    ),
+    (
+        re.compile(
             r"\b(?:in\s+front\s+of\s+me|what\s+am\s+i\s+holding|what\s+colou?r\s+is\s+this|"
             r"describe\s+(?:the\s+scene|what\s+you\s+see)|look\s+at\s+this|"
             r"does\s+this\s+\w+\s+look\s+\w+|(?:is\s+it\s+safe\s+to|can\s+i)\s+(?:cross|walk|step|sit)|in\s+my\s+way|what\s+does\s+my\s+desk\s+look\s+like)\b",
@@ -269,7 +287,7 @@ def rule_route(text: str) -> Route | None:
     return None
 
 
-async def llm_route(text: str, client: httpx.AsyncClient, model: str) -> Route:
+async def llm_route(text: str, client: httpx.AsyncClient, model: str, keep_alive: int | str = -1) -> Route:
     """Classify an unmatched utterance using Ollama constrained JSON output."""
     body = {
         "model": model,
@@ -278,6 +296,7 @@ async def llm_route(text: str, client: httpx.AsyncClient, model: str) -> Route:
             {"role": "user", "content": text},
         ],
         "stream": False,
+        "keep_alive": keep_alive,  # left out, Ollama would unload the model five minutes later
         "format": _ROUTE_SCHEMA,
         "options": {"temperature": 0, "num_predict": 40, "num_ctx": 4096},
     }
@@ -300,9 +319,9 @@ async def llm_route(text: str, client: httpx.AsyncClient, model: str) -> Route:
         return Route("chat", text)
 
 
-async def route(text: str, client: httpx.AsyncClient, model: str) -> Route:
+async def route(text: str, client: httpx.AsyncClient, model: str, keep_alive: int | str = -1) -> Route:
     """Route an utterance using keyword rules first, then LLM JSON fallback."""
     matched = rule_route(text)
     if matched is not None:
         return matched
-    return await llm_route(text, client, model)
+    return await llm_route(text, client, model, keep_alive)

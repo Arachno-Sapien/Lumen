@@ -111,3 +111,11 @@ def test_proposals_drop_duplicates_and_held_object_prefers_the_middle():
     corner = Box("book", 0.95, 0.1, 0.1, 0.2, 0.2)
     assert proposals([CUP, twin, corner], 10) == [CUP, corner]
     assert held_object([corner, CUP]) == CUP and held_object([corner]).w == 0.5
+
+
+def test_the_phone_decides_which_side_is_left(mem):
+    eyes = Eyes([CUP._replace(cx=0.1)])
+    f = finder(eyes, mem, camera_faces_user=True, direction_style="words")
+    assert "On your right" in said(f.find("cup", "the"))[0]
+    eyes.faces_user = False
+    assert "On your left" in said(f.find("cup", "the"))[0]

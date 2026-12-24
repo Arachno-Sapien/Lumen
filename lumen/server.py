@@ -7,6 +7,8 @@ import hmac
 import json
 from pathlib import Path
 import secrets
+import shutil
+import subprocess
 import time
 from typing import AsyncIterator
 from urllib.parse import urlparse
@@ -87,6 +89,8 @@ class Phone:
     """The connected phone, with the same methods as LaptopAudio and Camera."""
 
     latency = 0.1  # the page's playback buffer
+    faces_user = False  # the page says which way its camera points when it opens it
+    online = ""  # name of the online model that answers questions, if the user set one up
 
     def __init__(self) -> None:
         self._ws: WebSocket | None = None
@@ -94,6 +98,7 @@ class Phone:
         self._frame: asyncio.Future | None = None
         self._pressed = False
         self._stop = asyncio.Event()
+        self.here = asyncio.Event()  # set once a page has connected
 
     def pressed(self) -> bool:
         was, self._pressed = self._pressed, False
@@ -101,6 +106,7 @@ class Phone:
 
     async def attach(self, ws: WebSocket) -> None:
         old, self._ws = self._ws, ws
+        self.here.set()
         if old is not None:
             with contextlib.suppress(Exception):
                 await old.close(4000, "another phone connected")
@@ -138,6 +144,8 @@ class Phone:
     def control(self, message: dict) -> None:
         if message.get("type") == "ptt":
             self._pressed = True
+        elif message.get("type") == "camera":
+            self.faces_user = message.get("faces_user") is True
         elif message.get("type") == "camera_error" and self._frame is not None and not self._frame.done():
             self._frame.set_exception(DeviceError("The phone's camera isn't available. Check its permission."))
 
@@ -157,6 +165,13 @@ class Phone:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._stop.wait(), len(audio) / rate)
         await self._send({"type": "state", "value": "listening"})
+
+    async def show(self, who: str, text: str) -> None:
+        """Put one line of the conversation on the page. It's never stored."""
+        await self._send({"type": "said", "who": who, "text": text})
+
+    async def state(self, value: str) -> None:
+        await self._send({"type": "state", "value": value})
 
     def stop_playback(self) -> None:
         self._stop.set()
@@ -209,7 +224,8 @@ def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: floa
             await asyncio.sleep(0.5)
             await sock.close(4001, "not paired")
             return
-        await sock.send_text(json.dumps({"type": "ready", **({"device_key": new_key} if new_key else {})}))
+        extra = {**({"device_key": new_key} if new_key else {}), **({"online": phone.online} if phone.online else {})}
+        await sock.send_text(json.dumps({"type": "ready", **extra}))
         await phone.attach(sock)
 
         async def drop_when_unpaired() -> None:
@@ -262,12 +278,34 @@ async def serve(app: Starlette) -> None:
     await Quiet(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning", access_log=False, lifespan="off", ws_max_size=MAX_MESSAGE)).serve()
 
 
+def served_url(status: dict) -> str:
+    """Find Lumen's private address in `tailscale serve status --json`. A page open to the whole internet doesn't count."""
+    public = status.get("AllowFunnel") or {}
+    for site, web in (status.get("Web") or {}).items():
+        host, _, port = site.rpartition(":")
+        target = ((web.get("Handlers") or {}).get("/") or {}).get("Proxy", "").rstrip("/")
+        secure = ((status.get("TCP") or {}).get(port) or {}).get("HTTPS")
+        if secure and not public.get(site) and target in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
+            return f"https://{host}" + ("" if port == "443" else f":{port}")
+    return ""
+
+
+def tailscale_url() -> str:
+    """Ask the Tailscale app on this laptop for the phone's address. Empty if it isn't set up."""
+    exe = shutil.which("tailscale") or r"C:\Program Files\Tailscale\tailscale.exe"
+    try:
+        out = subprocess.run([exe, "serve", "status", "--json"], capture_output=True, text=True, timeout=5).stdout
+        return served_url(json.loads(out))
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        return ""
+
+
 def show_pairing(phone_url: str, token: str) -> None:
     if not phone_url:  # localhost on a phone means the phone itself, so a QR code would only mislead
         print("\nOpen this in a browser on THIS computer within 2 minutes:")
         print(f"http://localhost:{PORT}/#{token}")
-        print("\nTo use a phone, set up Tailscale first (README, \"With a phone\"), then put its https address in")
-        print("config.toml as phone_url and start again. A QR code will appear here.")
+        print("\nTo use a phone, set up Tailscale first (README, \"With a phone\") and start again.")
+        print("A QR code will appear here.")
         return
 
     import segno
@@ -276,3 +314,4 @@ def show_pairing(phone_url: str, token: str) -> None:
     print("\nPair a phone within 2 minutes. Scan this, or open the link:")
     segno.make(link).terminal(compact=True)
     print(link)
+    print(f"Or use this computer's browser: http://localhost:{PORT}/#{token}")

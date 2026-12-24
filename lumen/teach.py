@@ -6,7 +6,8 @@ from typing import AsyncIterator
 import cv2
 import numpy as np
 
-from lumen.devices import DeviceError
+from lumen.config import profile
+from lumen.devices import DeviceError, keep_loaded, on_battery
 from lumen.find import Box, coco_name, describe, ground, moved
 from lumen.memory import sentence
 from lumen.vision import problem
@@ -61,7 +62,8 @@ class Finder:
 
     def _where(self, box: Box, others: list[Box]) -> str:
         c = self.cfg
-        return describe(box, [o for o in others if o is not box], c.camera_fov, c.direction_style, c.camera_faces_user)
+        facing = getattr(self.camera, "faces_user", c.camera_faces_user)  # a phone says which way its camera points
+        return describe(box, [o for o in others if o is not box], c.camera_fov, c.direction_style, facing)
 
     async def locate_taught(self, name: str, img: np.ndarray, boxes: list[Box]) -> Box | None:
         places = proposals(boxes, 32)
@@ -92,7 +94,7 @@ class Finder:
             if hits:
                 return hits[0], sure, True
         if deep:
-            return await ground(name, img, self.client, self.model), sure, False
+            return await ground(name, img, self.client, self.model, keep_loaded(profile(self.cfg)["keep_alive"])), sure, False
         return None, sure, True
 
     async def find(self, name: str, whose: str) -> AsyncIterator[str]:
@@ -143,7 +145,7 @@ class Finder:
                 elif last_said and misses == 4:
                     last_said = None
                     yield "I lost it."
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(1.0 if on_battery() else 0.5)
         yield "I'll stop looking now."
 
     async def teach(self, name: str, wait: float = 5.0, frames: int = 20, fps: float = 4.0) -> AsyncIterator[str]:

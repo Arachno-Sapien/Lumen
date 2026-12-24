@@ -9,7 +9,7 @@ voice = "en_GB-northern_english_male-medium"  # change with: uv run python -m lu
 # direction_style = "clock"     # "clock" | "words"
 # camera_fov = 70               # how wide the camera sees, in degrees
 # camera_faces_user = true      # laptop webcam: its left is your right. false = a camera pointing away from you
-# phone_url = ""                # the https address `tailscale serve` prints, for python -m lumen --phone
+# phone_url = ""                # found by itself with Tailscale. Set it only if another https proxy serves the phone page
 
 # Optional OpenAI-compatible API brain (docs/08 D17). Leave provider = "ollama" to stay offline.
 # provider = "ollama"           # "ollama" | "openai"

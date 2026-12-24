@@ -12,6 +12,7 @@ import cv2
 import httpx
 import numpy as np
 
+from lumen.devices import on_battery
 from lumen.vision import encode
 
 # COCO category ids, which have gaps.
@@ -93,6 +94,9 @@ def moved(last: np.ndarray | None, img: np.ndarray) -> tuple[bool, np.ndarray]:
     return last is None or float(np.mean(cv2.absdiff(last, small))) > 4.0, small
 
 
+_compiling = threading.Lock()  # one at a time: Lumen once crashed inside the graphics driver with two going (docs/08)
+
+
 def compiled(models: Path, file: str, shape: list[int] | None = None):
     """Compile a vision model for the Intel iGPU, or two CPU threads without one."""
     import openvino as ov
@@ -103,7 +107,8 @@ def compiled(models: Path, file: str, shape: list[int] | None = None):
     if shape:
         model.reshape(shape)
     intel = [d for d in core.available_devices if d.startswith("GPU") and "Intel" in core.get_property(d, "FULL_DEVICE_NAME")]
-    return core.compile_model(model, intel[0], {}) if intel else core.compile_model(model, "CPU", {"INFERENCE_NUM_THREADS": 2})
+    with _compiling:
+        return core.compile_model(model, intel[0], {}) if intel else core.compile_model(model, "CPU", {"INFERENCE_NUM_THREADS": 2})
 
 
 class Net:
@@ -138,7 +143,7 @@ class Net:
         try:
             return await asyncio.to_thread(self._infer, x)
         finally:
-            self._timer = asyncio.get_running_loop().call_later(self._idle_s, self.unload)
+            self._timer = asyncio.get_running_loop().call_later(min(self._idle_s, 60.0) if on_battery() else self._idle_s, self.unload)
 
 
 def _pixels(img: np.ndarray, side: int) -> np.ndarray:
@@ -179,10 +184,13 @@ class Embedder:
         return np.concatenate(out)
 
 
-async def _ask_json(client: httpx.AsyncClient, model: str, img: np.ndarray, question: str, properties: dict) -> dict | None:
+async def _ask_json(
+    client: httpx.AsyncClient, model: str, img: np.ndarray, question: str, properties: dict, keep_alive: int | str
+) -> dict | None:
     schema = {"type": "object", "properties": properties, "required": list(properties)}
     body = {
-        "model": model, "stream": False, "format": schema, "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 60},
+        "model": model, "stream": False, "keep_alive": keep_alive, "format": schema,
+        "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 60},
         "messages": [{"role": "user", "images": [encode(img)], "content": question}],
     }
     try:
@@ -193,13 +201,14 @@ async def _ask_json(client: httpx.AsyncClient, model: str, img: np.ndarray, ques
         return None
 
 
-async def ground(name: str, img: np.ndarray, client: httpx.AsyncClient, model: str) -> Box | None:
+async def ground(name: str, img: np.ndarray, client: httpx.AsyncClient, model: str, keep_alive: int | str = -1) -> Box | None:
     """Ask the vision model for an object the detector doesn't know. Less reliable, so say "I think"."""
     out = await _ask_json(
         client, model, img,
         f"Is there really a {name} in this picture? If it is not clearly visible, answer visible: false and [0, 0, 0, 0]. "
         "If it is, give its bounding box.",
         {"visible": {"type": "boolean"}, "bbox_2d": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}},
+        keep_alive,
     )
     if not out or not out["visible"]:
         return None
@@ -213,7 +222,7 @@ async def ground(name: str, img: np.ndarray, client: httpx.AsyncClient, model: s
     k = max(1.0, 320 / max(close.shape[:2]))
     second = await _ask_json(
         client, model, cv2.resize(close, None, fx=k, fy=k), f"What is the main object in this picture? Could it be called a {name}?",
-        {"object": {"type": "string"}, "is_it": {"type": "boolean"}},
+        {"object": {"type": "string"}, "is_it": {"type": "boolean"}}, keep_alive,
     )
     if not second or not second["is_it"]:
         return None

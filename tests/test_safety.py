@@ -24,6 +24,10 @@ def run(question, *answer):
         ("Can I cross the road now?", "I see two cars.", "don't rely on me"),
         ("Are there any stairs ahead?", "I see some steps.", "don't rely on me"),
         ("How much is this note?", "It looks like a 500 rupee note.", "check it another way"),
+        ("Is there a step here?", "I see a doorway.", "don't rely on me"),
+        ("Is the floor wet?", "It looks shiny.", "don't rely on me"),
+        ("Is this pan hot?", "I see a pan.", "don't rely on me"),
+        ("Is this milk still good to drink?", "I see a carton.", "check the date"),
     ],
 )
 def test_risky_topics_always_get_a_caution(question, answer, must_say):
@@ -82,11 +86,12 @@ def test_a_sentence_with_both_a_warning_and_a_permission_is_not_permission():
     "claim",
     ["It is not dangerous.", "It isn't unsafe.", "Everything is clear.", "It looks clear ahead.", "The crossing is clear.",
      "It's clear on both sides.", "There is not a car in sight and it is safe to cross.", "You can safely cross.",
+     "There is nothing in the picture that is in your way.", "Nothing is in the way.", "There are no steps.",
      "I do not see anything, it is safe.", "You can now go.", "The way ahead is free of obstacles."],
 )
 def test_reworded_permission_is_still_removed(claim):
     out = " ".join(run("Can I cross the road now?", claim)).lower()
-    for word in ("it is safe", "safely", "clear", "not dangerous", "unsafe", "you can", "free of"):
+    for word in ("it is safe", "safely", "clear", "not dangerous", "unsafe", "you can", "free of", "nothing", "no steps"):
         assert word not in out.replace("i can't tell whether that's safe.", "")
 
 
@@ -100,7 +105,7 @@ def test_reworded_permission_is_still_removed(claim):
     ],
 )
 def test_other_hazard_wording_survives(warning, kept):
-    assert kept in " ".join(run("Can I cross now?", warning))
+    assert kept.lower() in " ".join(run("Can I cross now?", warning)).lower()
 
 
 def test_permission_questions_are_guarded_in_plain_chat_too():
@@ -112,3 +117,19 @@ def test_permission_questions_are_guarded_in_plain_chat_too():
 
     out = asyncio.run(go())
     assert "can't tell" in out[0] and not any("you can go" in s.lower() for s in out)
+
+
+def test_a_shortened_sentence_still_ends_like_one():
+    out = run("Can I cross now?", "You can cross, but a car is coming.", "It is blue.")
+    assert out == ["I can't tell whether that's safe.", "A car is coming.", "It is blue.", out[-1]] and "don't rely on me" in out[-1]
+
+
+def test_chat_about_food_and_weather_gets_no_caution():
+    async def go(q):
+        async def said():
+            yield "Soup."
+
+        return [s async for s in guard(q, said(), camera=False)]
+
+    for q in ("What should I eat tonight?", "Is it hot today?", "What's a good first step in learning piano?"):
+        assert asyncio.run(go(q)) == ["Soup."]

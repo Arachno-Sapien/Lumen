@@ -6,6 +6,25 @@ function say(text, announce = true) {
   $("state").textContent = text;
 }
 
+// The conversation in text, for reading back or for anyone who can't hear the reply. Kept only while the page is open.
+function show(who, text) {
+  $("empty").hidden = true;
+  let item = $("log").lastElementChild;
+  if (item?.dataset.who !== who) {
+    item = document.createElement("li");
+    item.dataset.who = who;
+    const name = document.createElement("b");
+    name.textContent = who;
+    item.append(name);
+    $("log").append(item);
+    if ($("log").children.length > 40) $("log").firstElementChild.remove();
+  }
+  item.append(` ${text}`);
+  newest();
+}
+const newest = () => { $("chat").scrollTop = $("chat").scrollHeight; };
+new ResizeObserver(newest).observe($("chat")); // the camera picture opening pushes the newest line out of view
+
 let ws, mic, speaker, rate = 22050, nextAt = 0, playing = new Set(), camera, cameraTimer, retry = 1000;
 let token = location.hash.slice(1);
 if (token) history.replaceState(null, "", location.pathname); // the pairing token shouldn't stay in the address bar
@@ -30,10 +49,13 @@ function control(m) {
     if (m.device_key) localStorage.setItem("device_key", m.device_key);
     token = ""; retry = 1000; say("Connected. Say hey Jarvis, or press Talk.");
     $("talk").textContent = "Talk";
+    document.body.className = "live"; // a smaller button leaves room for the conversation
+    $("where").textContent = m.online ? `Questions are answered online by ${m.online}.` : "Everything is worked out on your own laptop.";
   } else if (m.type === "state") {
     if (m.rate) rate = m.rate;
-    say(m.value === "speaking" ? "Speaking" : "Listening", false);
-  } else if (m.type === "stop_audio") stopAudio();
+    say({ speaking: "Speaking", thinking: "Thinking" }[m.value] ?? "Listening", false);
+  } else if (m.type === "said") show(m.who, m.text);
+  else if (m.type === "stop_audio") stopAudio();
   else if (m.type === "frame_request") sendFrame();
   else if (m.type === "camera_off") closeCamera();
 }
@@ -64,6 +86,9 @@ async function openCamera() {
     camera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } } });
     const view = $("view");
     view.srcObject = camera; view.hidden = false;
+    const facing = camera.getVideoTracks()[0].getSettings().facingMode; // laptops usually don't say
+    const faces_user = facing ? facing === "user" : !matchMedia("(pointer: coarse)").matches;
+    ws.send(JSON.stringify({ type: "camera", faces_user }));
     await view.play();
     await new Promise((r) => setTimeout(r, 400)); // let the exposure settle
   }
@@ -81,6 +106,7 @@ function closeCamera() {
 
 async function sendFrame() {
   try {
+    say("Looking", false);
     await openCamera();
     const v = $("view"), k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas");
     c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);

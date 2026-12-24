@@ -6,17 +6,21 @@ from typing import AsyncIterator
 
 _ACTION = r"(?:cross|walk|go|step|sit|touch|eat|drink|take|drive|proceed|continue|pass|start|move|enter|leave)"
 # A question that asks for permission. The honest answer comes first, whatever the model says.
-_ASKS_PERMISSION = re.compile(rf"\b(?:can|could|may|should|shall)\s+i\s+(?:\w+\s+)?{_ACTION}\b|\bsafe\b|\bdangerous\b", re.I)
+# "What should I eat?" asks for ideas, so it isn't one, but "What should I take?" may be about medicine.
+_ASKS_PERMISSION = re.compile(
+    rf"(?!\bshould\s+i\s+(?:eat|drink)\b)\b(?:can|could|may|should|shall)\s+i\s+(?:\w+\s+)?{_ACTION}\b"
+    r"|(?<!what )\bshould\s+i\s+(?:eat|drink)\b|\bsafe\b|\bdangerous\b", re.I)
 # Used instead of such a question, so the model is never asked to judge safety.
 HAZARDS = (
-    "Describe this picture in two or three short sentences, starting with anything a person could walk into, trip over or "
-    "be hit by, and where it is. Only describe what you see. Do not say whether it is safe or what to do."
+    "In two short sentences, say what is in this picture and where: first the nearest large things and anything on the "
+    "ground, then anything that moves. Only describe what you see. Do not say whether it is safe or what to do."
 )
 _CLAIMS_SAFE = re.compile(
     r"\bsafe(?:ly)?\b|\b(?:is|are|it's|looks?|seems?|be|perfectly|completely|all)\s+(?:(?!not\b|never\b)\w+\s+)?clear\b"
     r"(?!\s+(?:sky|glass|bottle|container|that|plastic|liquid|water))|\bgo\s+ahead\b"
     r"|\b(?:not|n't|isn't|aren't|nothing)\s+(?:\w+\s+)?(?:dangerous|unsafe|risky|hazardous|a\s+(?:problem|danger|risk))\b"
-    r"|\b(?:no|without|free\s+of)\s+(?:\w+\s+)?(?:obstacles?|dangers?|hazards?|risks?|traffic)\b",
+    r"|\b(?:no|without|free\s+of)\s+(?:\w+\s+)?(?:obstacles?|dangers?|hazards?|risks?|traffic|stairs?|steps?)\b"
+    r"|\bnothing\s+(?:\w+\s+){0,7}?in\s+(?:your|the)\s+way\b",
     re.I,
 )
 _PERMITS = re.compile(
@@ -37,12 +41,16 @@ _TOPICS = [
     ),
     (
         re.compile(r"\b(?:cross(?:ing)?|traffic|roads?|street|cars?|stairs?|steps|obstacles?|in\s+my\s+way|path|kerb|curb|"
-                   r"stove|burner|knife|safe)\b", re.I),
+                   r"stove|burner|knife|safe|a\s+step|(?:is|are)\s+(?:this|that|these|the)\s+(?:\w+\s+)?(?:hot|wet|slippery|sharp|live))\b", re.I),
         "I can miss things, so please don't rely on me for your safety.",
     ),
     (
         re.compile(r"\b(?:banknotes?|rupees?|dollars?|pounds?|euros?|coins?|cash|how\s+much\s+money)\b", re.I),
         "I'm not certain, so please check it another way.",
+    ),
+    (
+        re.compile(r"\b(?:expired?|expiry|use\s+by|mou?ld\w*|allerg\w+|gone\s+off|still\s+(?:\w+\s+)?(?:good|fresh))\b", re.I),
+        "I can't judge food from a picture, so please check the date and the ingredients.",
     ),
 ]
 
@@ -60,7 +68,10 @@ def _without_permission(sentence: str, permits: list[re.Pattern]) -> str:
 
     clauses = [c.strip() for c in _CLAUSE.split(text) if c and c.strip()]
     kept = [c for c in clauses if not permits_something(c)]
-    return sentence if len(kept) == len(clauses) else ", ".join(kept)
+    if len(kept) == len(clauses):
+        return sentence
+    text = re.sub(r"^(?:but|and|so)\s+", "", ", ".join(kept), flags=re.I)
+    return text[:1].upper() + text[1:] + "." if text else ""
 
 
 async def guard(question: str, sentences: AsyncIterator[str], camera: bool = True) -> AsyncIterator[str]:

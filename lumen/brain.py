@@ -9,6 +9,7 @@ from typing import AsyncIterator, Iterable, Iterator
 import httpx
 
 from lumen.config import Config, profile
+from lumen.devices import keep_loaded
 
 SYSTEM = (
     "You are Lumen, a private voice assistant that runs on the user's own laptop. "
@@ -129,7 +130,7 @@ class Brain:
             "model": self.model,
             "messages": [{"role": "system", "content": SYSTEM}, *self.history, user_msg],
             "stream": True,
-            "keep_alive": self.keep_alive,
+            "keep_alive": keep_loaded(self.keep_alive),
             "options": {"num_ctx": 4096, "num_predict": max_tokens, "temperature": 0.3},
         }
         url = "/api/chat" if str(self.client.base_url) else "http://127.0.0.1:11434/api/chat"

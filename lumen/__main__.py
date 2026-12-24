@@ -1,4 +1,4 @@
-"""Lumen Phase 1 voice loop entrypoint (`uv run python -m lumen`)."""
+"""Lumen's voice loop (`uv run python -m lumen`)."""
 
 import os
 
@@ -9,7 +9,6 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 import asyncio
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 import re
@@ -25,7 +24,7 @@ from lumen.audio import Ears, Endpointer, Vad, WakeWord, default_wakeword_path, 
 from lumen.bench import append_jsonl, vram_mb
 from lumen.brain import brain_from_config
 from lumen.config import Config, load, profile, version_at_least
-from lumen.devices import Camera, DeviceError, LaptopAudio, enter_pressed
+from lumen.devices import Camera, DeviceError, LaptopAudio, enter_pressed, keep_loaded
 from lumen.find import Detector, Embedder
 from lumen.memory import Memory, stored_key, to_user, turn as memory_turn
 from lumen.router import route
@@ -41,6 +40,17 @@ DEBUG_LOG = ROOT / "data" / "logs" / "debug.log"
 MEMORY_DB = ROOT / "data" / "memory.db"
 OLLAMA = "http://127.0.0.1:11434"
 SORRY = "Sorry, something went wrong with that one."
+# Spoken on the first run, and whenever someone asks "What can you do?".
+WELCOME = (
+    "Hello, I'm Lumen. To talk to me, say hey Jarvis and then your question, or press Enter first.",
+    "On the phone page, press the Talk button instead.",
+    "Ask what's in front of you, or say read this, and I'll take one picture and tell you.",
+    "I can find things, like: where is my phone?",
+    "I can remember notes and remind you: say remember that, or remind me to.",
+    "I don't keep your voice or your pictures.",
+    "I make mistakes, so check medicine, money and traffic another way. I can't call for help in an emergency.",
+    "To hear this again, ask: what can you do?",
+)
 _WAKE_RX = re.compile(r"^\W*(?:hey|hi|hay)\W+jarvis\b\W*", re.I)
 
 
@@ -107,7 +117,7 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
             return
 
     t_route = time.perf_counter()
-    r = await route(text, deps.client, deps.model)
+    r = await route(text, deps.client, deps.model, keep_loaded(getattr(deps, "keep_alive", -1)))
     route_ms = (time.perf_counter() - t_route) * 1000
     if hasattr(deps, "last_route"):
         deps.last_route = r.action
@@ -134,14 +144,20 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         now = datetime.now()
         yield f"Today is {now.strftime('%A, %B')} {now.day}, {now.year}."
         return
+    if r.action == "help":
+        for sentence in WELCOME:
+            yield sentence
+        return
     if r.action == "stop_looking":
         deps.camera.close()
         yield "The camera is off."
         return
     if r.action in ("look", "read_text"):
         reading = r.action == "read_text"
+        t_frame = time.perf_counter()
         try:
             img = await deps.camera.frame()
+            deps.frame_ms = (time.perf_counter() - t_frame) * 1000
         except DeviceError as e:
             yield str(e)
             return
@@ -260,11 +276,14 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
 
                 audio = camera = server.Phone()
                 pressed = audio.pressed
-                cfg = replace(cfg, camera_faces_user=False)  # the phone's main camera points away from the user
+                audio.online = cfg.api_model if cfg.provider == "openai" else ""
                 pairing = server.Pairing(memory)
-                web_task = asyncio.create_task(server.serve(server.build(audio, pairing, server.origins_for(cfg.phone_url))))
+                address = cfg.phone_url or await asyncio.to_thread(server.tailscale_url)
+                web_task = asyncio.create_task(server.serve(server.build(audio, pairing, server.origins_for(address))))
                 if pair or not memory.devices():
-                    server.show_pairing(cfg.phone_url, pairing.new_token())
+                    server.show_pairing(address, pairing.new_token())
+                elif address:
+                    print(f"Phone page: {address}")
             brain = brain_from_config(cfg, client)
             finder = Finder(camera, Detector(MODELS), Embedder(MODELS), memory, client, prof["brain"], cfg)
 
@@ -283,11 +302,22 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
 
             mouth = Mouth(synth, play_and_mark)
 
-            async def say_once(msg: str) -> None:
-                async def one():
-                    yield msg
+            async def show(who: str, text: str) -> None:
+                if phone:
+                    await audio.show(who, text)
 
-                await mouth.speak(one())
+            async def say_once(*sentences: str) -> None:
+                async def each():
+                    for s in sentences:
+                        await show("Lumen", s)
+                        yield s
+
+                await mouth.speak(each())
+
+            async def welcome() -> None:
+                if phone:
+                    await audio.here.wait()  # nobody hears it before the page is open
+                await say_once(*WELCOME)
 
             await say_once("Ready.")
 
@@ -295,6 +325,8 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                 brain=brain,
                 client=client,
                 model=prof["brain"],
+                keep_alive=prof["keep_alive"],
+                frame_ms=None,
                 camera=camera,
                 memory=memory,
                 finder=finder,
@@ -330,6 +362,8 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                 just_woke = woke and now - last_wake > 1.0  # one phrase scores on many frames
                 if woke:
                     last_wake = now
+                if mouth.speaking and deps.last_route == "help":
+                    just_woke = False  # the welcome says the wake phrase itself; Enter still stops it
                 if (entered or just_woke) and mouth.speaking:
                     interrupt(now)
                     ears.drop()
@@ -364,6 +398,9 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                     gate.arm(loop.time())  # only the wake phrase or a noise: keep waiting for the command
                     return
 
+                await show("You", text)
+                if phone:
+                    await audio.state("thinking")
                 first_sentence_ms: float | None = None
                 spoken_parts: list[str] = []
                 error_name: str | None = None
@@ -378,8 +415,10 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                         if first_sentence_ms is None:
                             first_sentence_ms = (time.perf_counter() - speech_end) * 1000
                         spoken_parts.append(s)
+                        await show("Lumen", s)
                         yield s
 
+                deps.frame_ms = None
                 deps.last_route, deps.last_route_ms = "none", 0.0  # in case the turn is cut before routing
                 try:
                     await mouth.speak(sentences())
@@ -399,9 +438,13 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                         "first_audio_ms": round(first_audio_ms, 1) if first_audio_ms is not None else None,
                         "barge_in": barge_in_flag,
                     }
+                    if deps.frame_ms is not None:  # opening the camera and getting one picture
+                        row["frame_ms"] = round(deps.frame_ms, 1)
                     if error_name is not None:
                         row["error"] = error_name
                     append_jsonl(TURNS_LOG, row)
+                    if phone:
+                        await audio.state("listening")
 
                 if deps.pending is not None:  # Lumen asked something, so listen without the wake word
                     await asyncio.sleep(0.25)  # let its own voice fade from the room
@@ -425,6 +468,9 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
             for net in (finder.detector.net, finder.embedder.net):  # compile now, so the first search doesn't wait
                 loop.run_in_executor(None, net.load)
             print("Listening (say wake word or press Enter, Ctrl+C to quit)...")
+            if not TURNS_LOG.exists():  # nobody has talked to Lumen on this computer yet
+                deps.last_route = "help"
+                turn_task = asyncio.create_task(welcome())
             async for utt in ears.utterances(audio.frames()):
                 # The user stopped talking before the end-of-speech silence, which counts as latency.
                 speech_end = time.perf_counter() - endpointer.end_silence_s

@@ -2,10 +2,20 @@
 @media (prefers-color-scheme: dark) { :root { --bg: #10151b; --ink: #f2f5f8; --quiet: #c0c9d3; --act: #9cc8ff; --on-act: #0a1420; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1.125rem/1.5 system-ui, sans-serif; }
-main { min-height: 100dvh; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
+main { min-height: 100dvh; max-width: 45rem; margin: 0 auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 h1 { margin: 0; font-size: 1.25rem; }
 #state { margin: 0; font-size: 1.75rem; font-weight: 700; min-height: 2.6rem; }
-#talk { flex: 1; min-height: 45vh; border: 0; border-radius: 1rem; background: var(--act); color: var(--on-act); font: inherit; font-size: 2.25rem; font-weight: 700; touch-action: manipulation; }
+#talk { min-height: 45vh; width: 100%; border: 0; border-radius: 1rem; background: var(--act); color: var(--on-act); font: inherit; font-size: 2.25rem; font-weight: 700; touch-action: manipulation; }
 #talk:focus-visible { outline: 0.375rem solid var(--ink); outline-offset: 0.25rem; }
 #help { margin: 0; color: var(--quiet); }
+.live main { height: 100dvh; }
+.live #talk { min-height: 26vh; }
+.live #help { display: none; }
+section { flex: 1; min-height: 10rem; overflow-y: auto; }
+.live section:focus-visible { outline: 0.1875rem solid var(--ink); }
+h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }
+#empty, #where { margin: 0; color: var(--quiet); }
+#log { margin: 0; padding: 0; list-style: none; }
+#log li { margin: 0 0 0.75rem; overflow-wrap: anywhere; }
+#log b { display: block; }
 #view { width: 100%; max-height: 25vh; border-radius: 0.5rem; background: #000; }

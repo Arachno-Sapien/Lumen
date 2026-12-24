@@ -82,3 +82,17 @@ def test_sentences_play_whole_through_one_open_speaker(monkeypatch):
 
     asyncio.run(go())
     assert len(streams) == 1
+
+
+@pytest.mark.parametrize("plugged,on", [(False, True), (True, False), (None, False)])
+def test_battery_mode_only_when_unplugged(monkeypatch, plugged, on):
+    from types import SimpleNamespace
+
+    import psutil
+
+    from lumen.devices import keep_loaded, on_battery
+
+    monkeypatch.setattr(psutil, "sensors_battery", lambda: SimpleNamespace(power_plugged=plugged))
+    assert on_battery() is on and keep_loaded(-1) == ("10m" if on else -1)
+    monkeypatch.setattr(psutil, "sensors_battery", lambda: None)  # a desktop
+    assert not on_battery()
