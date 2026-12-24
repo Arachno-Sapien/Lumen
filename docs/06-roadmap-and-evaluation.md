@@ -58,7 +58,7 @@ Done when: "What am I holding?" and "Read this" work, `look()` p50 is under 4 s,
 
 ### Phase 3: phone client
 
-- `server.py` with FastAPI, `/ws`, static `web/` page, and pairing with a QR code and device keys.
+- `server.py` with Starlette, `/ws`, static `web/` page, and pairing with a QR code and device keys.
 - Phone audio worklets (16 kHz capture, 24 kHz playback) and frame capture on request.
 - Tailscale HTTPS setup written up in the README.
 

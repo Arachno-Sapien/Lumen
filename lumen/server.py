@@ -12,9 +12,12 @@ from typing import AsyncIterator
 from urllib.parse import urlparse
 
 import cv2
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.staticfiles import StaticFiles
 import numpy as np
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.routing import Mount, WebSocketRoute
+from starlette.staticfiles import StaticFiles
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from lumen.devices import DeviceError, put_drop_oldest
 
@@ -173,16 +176,22 @@ class Phone:
             asyncio.get_running_loop().create_task(self._send({"type": "camera_off"}))
 
 
-def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: float = 5.0, recheck: float = 3.0) -> FastAPI:
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+class StrictHeaders:
+    """Add the security headers to every page response."""
 
-    @app.middleware("http")
-    async def headers(request, call_next):
-        response = await call_next(request)
-        response.headers.update(_HEADERS)
-        return response
+    def __init__(self, app) -> None:
+        self._app = app
 
-    @app.websocket("/ws")
+    async def __call__(self, scope, receive, send) -> None:
+        async def with_headers(message) -> None:
+            if message["type"] == "http.response.start":
+                message["headers"] = [*message["headers"], *((k.lower().encode(), v.encode()) for k, v in _HEADERS.items())]
+            await send(message)
+
+        await self._app(scope, receive, with_headers if scope["type"] == "http" else send)
+
+
+def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: float = 5.0, recheck: float = 3.0) -> Starlette:
     async def ws(sock: WebSocket) -> None:
         if sock.headers.get("origin") not in origins:
             await sock.close(1008)
@@ -230,8 +239,10 @@ def build(phone: Phone, pairing: Pairing, origins: set[str], hello_seconds: floa
             watch.cancel()
             phone.detach(sock)
 
-    app.mount("/", StaticFiles(directory=WEB, html=True))
-    return app
+    return Starlette(
+        routes=[WebSocketRoute("/ws", ws), Mount("/", StaticFiles(directory=WEB, html=True))],
+        middleware=[Middleware(StrictHeaders)],
+    )
 
 
 def origins_for(phone_url: str) -> set[str]:
@@ -240,7 +251,7 @@ def origins_for(phone_url: str) -> set[str]:
     return local | ({f"{u.scheme}://{u.netloc}"} if phone_url else set())
 
 
-async def serve(app: FastAPI) -> None:
+async def serve(app: Starlette) -> None:
     """Listen on this laptop only. Tailscale Serve is what makes it reachable from the phone."""
     import uvicorn
 
@@ -248,13 +259,20 @@ async def serve(app: FastAPI) -> None:
         def capture_signals(self):  # Ctrl+C belongs to the voice loop
             return contextlib.nullcontext()
 
-    await Quiet(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning", access_log=False, ws_max_size=MAX_MESSAGE)).serve()
+    await Quiet(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning", access_log=False, lifespan="off", ws_max_size=MAX_MESSAGE)).serve()
 
 
-def show_pairing(url: str, token: str) -> None:
+def show_pairing(phone_url: str, token: str) -> None:
+    if not phone_url:  # localhost on a phone means the phone itself, so a QR code would only mislead
+        print("\nOpen this in a browser on THIS computer within 2 minutes:")
+        print(f"http://localhost:{PORT}/#{token}")
+        print("\nTo use a phone, set up Tailscale first (README, \"With a phone\"), then put its https address in")
+        print("config.toml as phone_url and start again. A QR code will appear here.")
+        return
+
     import segno
 
-    link = f"{url.rstrip('/')}/#{token}"  # after #, so it never reaches a server log
+    link = f"{phone_url.rstrip('/')}/#{token}"  # after #, so it never reaches a server log
     print("\nPair a phone within 2 minutes. Scan this, or open the link:")
     segno.make(link).terminal(compact=True)
     print(link)

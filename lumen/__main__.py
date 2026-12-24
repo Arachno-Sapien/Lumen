@@ -264,7 +264,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                 pairing = server.Pairing(memory)
                 web_task = asyncio.create_task(server.serve(server.build(audio, pairing, server.origins_for(cfg.phone_url))))
                 if pair or not memory.devices():
-                    server.show_pairing(cfg.phone_url or f"http://localhost:{server.PORT}", pairing.new_token())
+                    server.show_pairing(cfg.phone_url, pairing.new_token())
             brain = brain_from_config(cfg, client)
             finder = Finder(camera, Detector(MODELS), Embedder(MODELS), memory, client, prof["brain"], cfg)
 

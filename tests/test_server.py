@@ -3,9 +3,9 @@ import json
 import time
 
 import cv2
-from fastapi.testclient import TestClient
 import numpy as np
 import pytest
+from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from lumen import server
@@ -214,3 +214,12 @@ def test_picture_size_is_read_without_opening_it():
             await task
 
     asyncio.run(go())
+
+
+def test_qr_code_only_for_an_address_a_phone_can_open(capsys):
+    server.show_pairing("", "tok")
+    out = capsys.readouterr().out
+    assert "THIS computer" in out and "http://localhost:8765/#tok" in out and "\u2588" not in out
+    server.show_pairing("https://laptop.example.ts.net/", "tok")
+    out = capsys.readouterr().out
+    assert "https://laptop.example.ts.net/#tok" in out and "\u2588" in out and "localhost" not in out

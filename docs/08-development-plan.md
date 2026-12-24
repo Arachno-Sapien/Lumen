@@ -261,7 +261,7 @@ Exit: `look` p50 under 4 s (the estimate is about 1.9 s), VRAM peak under 3.6 GB
 
 ### Phase 3: phone client (5 to 6 days)
 
-Work: FastAPI `/ws`, the static page, the mic AudioWorklet at 16 kHz, a playback worklet that takes the TTS sample rate from the hub (Piper is 22,050 Hz, Kokoro 24,000 Hz), frame capture on request, QR pairing with device keys, and Tailscale HTTPS. Test on Android Chrome and iOS Safari. iOS needs a user tap before it will play audio.
+Work (built with Starlette, the library under FastAPI, since nothing else was needed): `/ws`, the static page, the mic AudioWorklet at 16 kHz, a playback worklet that takes the TTS sample rate from the hub (Piper is 22,050 Hz, Kokoro 24,000 Hz), frame capture on request, QR pairing with device keys, and Tailscale HTTPS. Test on Android Chrome and iOS Safari. iOS needs a user tap before it will play audio.
 
 Exit: as in docs/06. Also, voice latency over Wi-Fi must be within 300 ms of laptop mode.
 

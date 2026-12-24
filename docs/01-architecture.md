@@ -14,7 +14,7 @@ flowchart LR
     end
 
     subgraph Hub["Hub: one Python process"]
-        WS["FastAPI + WebSocket"]
+        WS["Starlette + WebSocket"]
         EARS["Ears<br/>Silero VAD, openWakeWord,<br/>Moonshine STT (CPU)"]
         BRAIN["Brain<br/>rule router + LLM fallback"]
         EYES["Eyes<br/>RF-DETR + DINOv2 (Intel iGPU)"]
@@ -39,7 +39,7 @@ Ollama runs as its own background service, which it does by default on Windows. 
 
 | Module | Job | Runs on | Loaded | Status |
 |---|---|---|---|---|
-| `server.py` | FastAPI app, WebSocket endpoint, serves the phone page, pairing | CPU | at start | built, not yet tried on a real phone |
+| `server.py` | Starlette app, WebSocket endpoint, serves the phone page, pairing | CPU | at start | built, not yet tried on a real phone |
 | `devices.py` | Laptop mic, speaker and webcam adapters | CPU | at start in laptop mode | built, webcam not yet tried live |
 | `config.py` | `config.toml` loading, hardware profiles | CPU | at start | built |
 | `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) | built |
@@ -224,7 +224,7 @@ GenAI/
   lumen/
     __main__.py     start hub, pick laptop or phone mode
     config.py       config.toml + hardware profiles
-    server.py       FastAPI app, /ws, static files, pairing
+    server.py       Starlette app, /ws, static files, pairing
     devices.py      laptop mic/speaker/camera
     audio.py        pre-roll, VAD, endpointer, wake word, STT
     router.py       keyword rules + JSON-schema fallback

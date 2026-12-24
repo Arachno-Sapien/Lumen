@@ -42,8 +42,8 @@ Python packages Lumen asks for directly:
 | piper-tts | GPL-3.0-or-later |
 | faster-whisper, useful-moonshine-onnx, kokoro-onnx, onnxruntime, sounddevice | MIT |
 | openvino, opencv-python-headless, openwakeword | Apache-2.0 |
-| fastapi, keyring | MIT |
-| uvicorn, segno | BSD-3-Clause |
+| keyring | MIT |
+| starlette, uvicorn, segno | BSD-3-Clause |
 | sqlcipher3 | Zlib, with SQLCipher inside under BSD-3-Clause ([text](licenses/sqlcipher-BSD-3-Clause.txt)) |
 | httpx, numpy, psutil, nvidia-ml-py | BSD-3-Clause (numpy also includes parts under 0BSD, MIT, Zlib and CC0) |
 

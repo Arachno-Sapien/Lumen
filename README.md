@@ -61,7 +61,7 @@ Bigger machines can switch to bigger models through a config profile. Machines w
 
 ## Stack
 
-Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord, Piper TTS, RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO, SQLite encrypted with SQLCipher, and FastAPI with WebSockets for the phone page.
+Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord, Piper TTS, RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO, SQLite encrypted with SQLCipher, and Starlette with WebSockets for the phone page.
 
 ## One-time laptop setup
 
@@ -99,9 +99,10 @@ Wait for "Ready", then say "hey Jarvis" or press Enter and speak. To interrupt a
 
 The phone's browser becomes the microphone, speaker and camera. Nothing is installed on it except Tailscale, which gives the page the secure address that phones require.
 
-1. Install [Tailscale](https://tailscale.com/kb/1312/serve) on the laptop and the phone, signed in to the same account.
-2. On the laptop, run `tailscale serve 8765` and copy the `https://` address it prints into `phone_url` in `config.toml`.
-3. Start Lumen with the command below, and scan the QR code with the phone.
+1. Install [Tailscale](https://tailscale.com/download) on the laptop and the phone, and sign in to the same account on both. Keep it switched on.
+2. On the laptop, open a new terminal and run `tailscale serve --bg 8765` ([details](https://tailscale.com/kb/1312/serve)). The first time, it may give you a link to turn on HTTPS. It then prints an address such as `https://laptop.something.ts.net`.
+3. Put that address in `config.toml` as `phone_url`.
+4. Start Lumen with the command below, and scan the QR code with the phone. Without `phone_url` there is no QR code, only a link for this computer.
 
 ```bash
 uv run python -m lumen --phone
