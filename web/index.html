@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+<h1>Lumen</h1>
+<p id="state" role="status" aria-live="polite">Not connected</p>
+<button id="talk" type="button">Start</button>
+<p id="help">Start turns on the microphone. The camera turns on only when Lumen needs to look at something.</p>
+<video id="view" playsinline muted hidden aria-hidden="true"></video>
+</main>
+</body>
+</html>

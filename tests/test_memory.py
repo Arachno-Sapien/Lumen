@@ -158,3 +158,10 @@ def test_forgetting_also_clears_the_conversation(mem):
     say(d, "forget", "locker code")
     answer(d, "yes")
     assert cleared
+
+
+def test_paired_devices_are_stored_and_removed(mem):
+    mem.add_device("ab" * 32)
+    assert mem.devices() == ["ab" * 32]
+    mem.forget_devices()
+    assert mem.devices() == []

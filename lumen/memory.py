@@ -63,6 +63,7 @@ class Memory:
         self._db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS facts USING fts5(text, created UNINDEXED, tokenize='porter unicode61')")
         self._db.execute("CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due TEXT NOT NULL, text TEXT NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS objects (id INTEGER PRIMARY KEY, name TEXT NOT NULL, vector BLOB NOT NULL)")
+        self._db.execute("CREATE TABLE IF NOT EXISTS devices (id INTEGER PRIMARY KEY, key_hash TEXT NOT NULL, created TEXT NOT NULL)")
 
     def close(self) -> None:
         self._db.close()
@@ -108,6 +109,15 @@ class Memory:
 
     def done(self, rid: int) -> None:
         self._db.execute("DELETE FROM reminders WHERE id = ?", (rid,))
+
+    def add_device(self, key_hash: str) -> None:
+        self._db.execute("INSERT INTO devices (key_hash, created) VALUES (?, ?)", (key_hash, datetime.now().isoformat()))
+
+    def devices(self) -> list[str]:
+        return [h for (h,) in self._db.execute("SELECT key_hash FROM devices")]
+
+    def forget_devices(self) -> None:
+        self._db.execute("DELETE FROM devices")
 
     # Taught objects are stored as DINOv2 vectors. The name "" holds the background they must beat.
 

@@ -9,6 +9,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 import re
@@ -234,7 +235,7 @@ async def _warm_up(stt, synth, client: httpx.AsyncClient, model: str, keep_alive
         pass
 
 
-async def run_loop(debug: bool = False) -> None:
+async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False) -> None:
     if debug:
         print(f"WARNING: --debug enabled; transcripts will be written to {DEBUG_LOG}")
 
@@ -243,7 +244,7 @@ async def run_loop(debug: bool = False) -> None:
     threads = prof["threads"]
 
     camera = Camera()
-    memory = reminder_task = None
+    memory = reminder_task = web_task = None
     async with httpx.AsyncClient(base_url=OLLAMA, timeout=60.0) as client:
         try:
             await _check_ollama(client, cfg, prof)
@@ -252,9 +253,19 @@ async def run_loop(debug: bool = False) -> None:
             stt = make_stt(cfg.language, MODELS, prof)
             wake = WakeWord(default_wakeword_path()) if cfg.wake_word else None
             synth, tts_rate = piper_voice(MODELS, cfg.voice or prof["tts"], threads=threads["tts"])
-            audio = LaptopAudio()
-            brain = brain_from_config(cfg, client)
             memory = Memory(MEMORY_DB, stored_key())
+            audio, pressed = LaptopAudio(), enter_pressed
+            if phone:
+                from lumen import server
+
+                audio = camera = server.Phone()
+                pressed = audio.pressed
+                cfg = replace(cfg, camera_faces_user=False)  # the phone's main camera points away from the user
+                pairing = server.Pairing(memory)
+                web_task = asyncio.create_task(server.serve(server.build(audio, pairing, server.origins_for(cfg.phone_url))))
+                if pair or not memory.devices():
+                    server.show_pairing(cfg.phone_url or f"http://localhost:{server.PORT}", pairing.new_token())
+            brain = brain_from_config(cfg, client)
             finder = Finder(camera, Detector(MODELS), Embedder(MODELS), memory, client, prof["brain"], cfg)
 
             if cfg.provider == "openai":
@@ -314,7 +325,7 @@ async def run_loop(debug: bool = False) -> None:
             def on_frame(frame: np.ndarray, _prob: float) -> None:
                 nonlocal last_wake
                 now = loop.time()
-                entered = enter_pressed()
+                entered = pressed()
                 woke = wake is not None and not deps.paused and wake.hit(frame)
                 just_woke = woke and now - last_wake > 1.0  # one phrase scores on many frames
                 if woke:
@@ -425,8 +436,9 @@ async def run_loop(debug: bool = False) -> None:
                     await asyncio.gather(turn_task, return_exceptions=True)
                 turn_task = asyncio.create_task(process_utterance(utt, speech_end))
         finally:
-            if reminder_task is not None:
-                reminder_task.cancel()
+            for task in (reminder_task, web_task):
+                if task is not None:
+                    task.cancel()
             if memory is not None:
                 memory.close()
             camera.close()
@@ -435,8 +447,14 @@ async def run_loop(debug: bool = False) -> None:
 
 def main() -> None:
     debug = "--debug" in sys.argv[1:]
+    if "--unpair" in sys.argv[1:]:
+        memory = Memory(MEMORY_DB, stored_key())
+        memory.forget_devices()
+        memory.close()
+        print("All phones are unpaired.")
+        return
     try:
-        asyncio.run(run_loop(debug=debug))
+        asyncio.run(run_loop(debug=debug, phone="--phone" in sys.argv[1:], pair="--pair" in sys.argv[1:]))
     except DeviceError as e:
         print(e, file=sys.stderr)
         sys.exit(1)

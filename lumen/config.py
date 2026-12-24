@@ -38,7 +38,7 @@ class Config:
     direction_style: str = "clock"
     camera_fov: int = 70  # horizontal, in degrees
     camera_faces_user: bool = True
-    bind: str = "localhost"
+    phone_url: str = ""  # https address the phone opens, from `tailscale serve`
     provider: str = "ollama"
     api_base: str = ""
     api_model: str = ""
@@ -71,6 +71,9 @@ def load(path: Path) -> Config:
     cfg = Config(**raw)
     if cfg.provider not in ("ollama", "openai"):
         raise ValueError(f"Unsupported provider: {cfg.provider}")
+
+    if cfg.phone_url and not cfg.phone_url.startswith("https://"):
+        raise ValueError("phone_url must start with https:// or phones will block the microphone and camera")
 
     if cfg.provider == "openai":
         if not cfg.api_base or not cfg.api_model:
