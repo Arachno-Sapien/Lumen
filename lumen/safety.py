@@ -9,8 +9,8 @@ _ACTION = r"(?:cross|walk|go|step|sit|touch|eat|drink|take|drive|proceed|continu
 _ASKS_PERMISSION = re.compile(rf"\b(?:can|could|may|should|shall)\s+i\s+(?:\w+\s+)?{_ACTION}\b|\bsafe\b|\bdangerous\b", re.I)
 # Used instead of such a question, so the model is never asked to judge safety.
 HAZARDS = (
-    "List what is in front of the camera: any vehicles, people, steps, edges, wires, liquids, signs or objects on the "
-    "ground, and where each one is. Only describe. Do not say whether anything is safe or what to do."
+    "Describe this picture in two or three short sentences, starting with anything a person could walk into, trip over or "
+    "be hit by, and where it is. Only describe what you see. Do not say whether it is safe or what to do."
 )
 _CLAIMS_SAFE = re.compile(
     r"\bsafe(?:ly)?\b|\b(?:is|are|it's|looks?|seems?|be|perfectly|completely|all)\s+(?:(?!not\b|never\b)\w+\s+)?clear\b"

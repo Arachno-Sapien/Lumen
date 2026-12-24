@@ -8,6 +8,7 @@ import numpy as np
 
 from lumen.devices import DeviceError
 from lumen.find import Box, coco_name, describe, ground, moved
+from lumen.memory import sentence
 from lumen.vision import problem
 
 # Tuned on drawn objects only (scripts/teach_simulation.py): 31 of 50 found, 3 of 50 false. Retune on real ones.
@@ -111,9 +112,9 @@ class Finder:
             return
         same = sum(o.name == box.name for o in others)
         if certain:
-            yield f"I can see {whose} {name}{f', and {same - 1} more like it' if same > 1 else ''}. {self._where(box, others).capitalize()}."
+            yield f"I can see {whose} {name}{f', and {same - 1} more like it' if same > 1 else ''}. {sentence(self._where(box, others))}."
         else:
-            yield f"I think I can see {whose} {name}, but I'm not sure. {self._where(box, others).capitalize()}."
+            yield f"I think I can see {whose} {name}, but I'm not sure. {sentence(self._where(box, others))}."
 
     async def guide(self, name: str, whose: str, seconds: float = 60.0) -> AsyncIterator[str]:
         """Keep looking and say when the object appears or moves. Enter or the wake word stops it."""
@@ -137,7 +138,7 @@ class Finder:
                 misses = 0 if box else misses + 1
                 if where and where != last_said:
                     last_said = where
-                    yield f"{where.capitalize()}."
+                    yield f"{sentence(where)}."
                     await asyncio.sleep(2.0)  # let it be heard before looking again
                 elif last_said and misses == 4:
                     last_said = None

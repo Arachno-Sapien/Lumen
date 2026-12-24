@@ -33,6 +33,11 @@ def to_user(text: str) -> str:
     return text
 
 
+def sentence(text: str) -> str:
+    """Capital first letter, leaving "PM" and names alone."""
+    return text[:1].upper() + text[1:]
+
+
 def stored_key() -> str:
     """Return the database key from Windows Credential Manager, creating it the first time."""
     import keyring
@@ -185,7 +190,7 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
             return
         yield f"I have {len(facts)} note{'s' if len(facts) > 1 else ''}."
         for f in facts[-5:]:
-            yield f"{to_user(f).rstrip('.').capitalize()}."
+            yield f"{sentence(to_user(f)).rstrip('.')}."
 
     elif action == "forget":
         target = arg.strip().lower()
@@ -246,7 +251,7 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
         if not items:
             yield "You have no reminders."
         for _, due, what in items[:5]:
-            yield f"{say_when(due, now).capitalize()}: {to_user(what)}."
+            yield f"{sentence(say_when(due, now))}: {to_user(what)}."
 
 
 def _set(mem: Memory, due: datetime, what: str, now: datetime) -> str:

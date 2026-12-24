@@ -179,27 +179,42 @@ class Embedder:
         return np.concatenate(out)
 
 
-async def ground(name: str, img: np.ndarray, client: httpx.AsyncClient, model: str) -> Box | None:
-    """Ask the vision model for an object the detector doesn't know. Less reliable, so say "I think"."""
-    schema = {
-        "type": "object",
-        "properties": {"visible": {"type": "boolean"}, "bbox_2d": {"type": "array", "items": {"type": "integer"},
-                                                                  "minItems": 4, "maxItems": 4}},
-        "required": ["visible", "bbox_2d"],
-    }
+async def _ask_json(client: httpx.AsyncClient, model: str, img: np.ndarray, question: str, properties: dict) -> dict | None:
+    schema = {"type": "object", "properties": properties, "required": list(properties)}
     body = {
         "model": model, "stream": False, "format": schema, "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 60},
-        "messages": [{"role": "user", "images": [encode(img)],
-                      "content": f"Is there really a {name} in this picture? If it is not clearly visible, answer visible: false "
-                                 f"and [0, 0, 0, 0]. If it is, give its bounding box."}],
+        "messages": [{"role": "user", "images": [encode(img)], "content": question}],
     }
     try:
         r = await client.post("/api/chat", json=body)
         r.raise_for_status()
-        out = json.loads(r.json()["message"]["content"])
-        x1, y1, x2, y2 = (min(max(v, 0), 1000) / 1000 for v in out["bbox_2d"])
+        return json.loads(r.json()["message"]["content"])
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return None
-    if not out["visible"] or x2 - x1 < 0.01 or y2 - y1 < 0.01:
+
+
+async def ground(name: str, img: np.ndarray, client: httpx.AsyncClient, model: str) -> Box | None:
+    """Ask the vision model for an object the detector doesn't know. Less reliable, so say "I think"."""
+    out = await _ask_json(
+        client, model, img,
+        f"Is there really a {name} in this picture? If it is not clearly visible, answer visible: false and [0, 0, 0, 0]. "
+        "If it is, give its bounding box.",
+        {"visible": {"type": "boolean"}, "bbox_2d": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}},
+    )
+    if not out or not out["visible"]:
+        return None
+    x1, y1, x2, y2 = (min(max(v, 0), 1000) / 1000 for v in out["bbox_2d"])
+    if x2 - x1 < 0.01 or y2 - y1 < 0.01:
+        return None
+    # Look again, closer: asked for keys, the model will happily point at a remote.
+    h, w = img.shape[:2]
+    px, py = (x2 - x1) * 0.15, (y2 - y1) * 0.15
+    close = img[int(max(0, y1 - py) * h) : int(min(1, y2 + py) * h) + 1, int(max(0, x1 - px) * w) : int(min(1, x2 + px) * w) + 1]
+    k = max(1.0, 320 / max(close.shape[:2]))
+    second = await _ask_json(
+        client, model, cv2.resize(close, None, fx=k, fy=k), f"What is the main object in this picture? Could it be called a {name}?",
+        {"object": {"type": "string"}, "is_it": {"type": "boolean"}},
+    )
+    if not second or not second["is_it"]:
         return None
     return Box(name, 0.0, (x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1)
