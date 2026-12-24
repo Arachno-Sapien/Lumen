@@ -20,7 +20,7 @@ class Deps:
         self.brain_calls = 0
 
         class B:
-            async def reply(_, text, image_b64=None):
+            async def reply(_, text, image_b64=None, max_tokens=200, said=None):
                 self.brain_calls += 1
                 yield "Hi."
 
@@ -63,7 +63,7 @@ def test_look_sends_the_picture_and_reports_problems():
             self.camera = FakeCamera(img)
 
             class B:
-                async def reply(_, text, image_b64=None, max_tokens=200):
+                async def reply(_, text, image_b64=None, max_tokens=200, said=None):
                     sent.append((text, image_b64))
                     yield "A red mug."
 
@@ -299,7 +299,7 @@ def _room(monkeypatch, tmp_path, speech_16k, script, echo_peak=1600, voice_inter
             loop_state["cuts"] += 1
 
     class LongBrain:
-        async def reply(self, text):
+        async def reply(self, text, *_, **__):
             yield (
                 "The sky looks blue because air scatters short blue waves of sunlight much more than long red ones, "
                 "so blue light reaches your eyes from every direction while you look up on a clear day."
@@ -355,7 +355,7 @@ def test_notes_reach_chat_but_never_a_cloud_model(tmp_path):
         def __init__(self, fallback=None):
             self.fallback, self.prompts = fallback, []
 
-        async def reply(self, text, image_b64=None, max_tokens=200):
+        async def reply(self, text, image_b64=None, max_tokens=200, said=None):
             self.prompts.append(text)
             yield "Better not."
 
@@ -388,3 +388,9 @@ def test_yes_needs_no_wake_word_and_a_reminder_speaks_up(monkeypatch, tmp_path, 
     assert m.facts() == ["my locker code is 4512"] and m.reminders() == []  # spoken, so it's done
     m.close()
 
+
+def test_an_old_question_can_no_longer_be_answered():
+    d = Deps()
+    d.pending, d.pending_until = lambda text: pytest.fail("too late"), time.monotonic() - 1
+    run("Stop.", d)
+    assert d.pending is None

@@ -129,3 +129,32 @@ def test_search_survives_odd_input(mem, odd):
 def test_to_user():
     assert to_user("my keys are in my bag") == "your keys are in your bag"
     assert to_user("I was late and I'm sorry") == "you were late and you're sorry"
+
+
+@pytest.mark.parametrize("reply", ["No, don't forget everything.", "Do not forget everything!", "I didn\u2019t say forget everything.",
+                                   "What does forget everything do?", "Yes, never forget everything.", "Forget everything about Mars."])
+def test_wipe_ignores_anything_but_the_exact_confirmation(mem, reply):
+    d = deps_for(mem)
+    mem.add_fact("my locker code is 4512", NOW)
+    say(d, "forget", "everything")
+    answer(d, reply)
+    assert mem.facts() == ["my locker code is 4512"]
+
+
+@pytest.mark.parametrize("reply,saved", [("Yes.", 1), ("Yeah, that's right.", 1), ("Okay, save it please.", 1),
+                                         ("Yes, but the code is 4513.", 0), ("Right, what time is it?", 0), ("No.", 0)])
+def test_only_a_plain_yes_saves(mem, reply, saved):
+    d = deps_for(mem)
+    say(d, "remember", "my locker code is 4512")
+    answer(d, reply)
+    assert len(mem.facts()) == saved
+
+
+def test_forgetting_also_clears_the_conversation(mem):
+    d = deps_for(mem)
+    cleared = []
+    d.brain = SimpleNamespace(clear_history=lambda: cleared.append(1))
+    mem.add_fact("my locker code is 4512", NOW)
+    say(d, "forget", "locker code")
+    answer(d, "yes")
+    assert cleared

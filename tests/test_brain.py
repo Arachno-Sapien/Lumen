@@ -155,3 +155,15 @@ def test_brain_from_config_missing_env_raises_without_secret(monkeypatch):
     cfg = Config(provider="openai", api_base="https://api.example.com/v1", api_model="gpt-x")
     with pytest.raises(ValueError, match="LUMEN_API_KEY"):
         brain_from_config(cfg, httpx.AsyncClient())
+
+
+def test_history_keeps_the_question_not_the_notes_sent_with_it():
+    b = Brain(httpx.AsyncClient(transport=ollama_stream("Better not.")), "m")
+
+    async def go():
+        return [s async for s in b.reply("Can Sara eat this? Notes: allergic to peanuts", said="Can Sara eat this?")]
+
+    asyncio.run(go())
+    assert b.history[0]["content"] == "Can Sara eat this?"
+    b.clear_history()
+    assert b.history == []

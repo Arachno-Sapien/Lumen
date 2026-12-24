@@ -8,8 +8,14 @@ from typing import AsyncIterator
 
 from lumen.when import parse_when, say_when
 
-_YES = re.compile(r"^\W*(?:yes|yeah|yep|yup|sure|correct|right|ok|okay|please\s+do|that's\s+right|save\s+it|do\s+it)\b", re.I)
-_NO = re.compile(r"^\W*(?:no|nope|nah|don't|cancel|wrong|never\s+mind|stop)\b", re.I)
+# The whole reply has to be a yes: "yes, but the code is 4513" isn't one.
+_YES = re.compile(
+    r"^\W*(?:(?:yes|yeah|yep|yup|sure|correct|right|ok|okay|please|do|save|remember|forget|delete|it|that|thanks|thank\s+you|"
+    r"that's\s+(?:right|correct))\b\W*)+$",
+    re.I,
+)
+_YES_WIPE = re.compile(r"^\W*yes\W+(?:please\W+)?forget\s+everything\W*(?:please\W*)?$", re.I)
+_NO = re.compile(r"\b(?:no|nope|nah|not|never|cancel|wrong|stop|keep|don't|didn't|do\s+not)\b", re.I)
 _COMMON = set(
     "a an the is are was were am be been do does did can could would will you your i my me mine we our it its this that "
     "of to in on at for with and or not what whats when whens where wheres who whos why how which remember still tell "
@@ -100,13 +106,23 @@ async def _say(*sentences: str) -> AsyncIterator[str]:
         yield s
 
 
+def _clear_history(deps) -> None:
+    """A forgotten note may have been quoted in the conversation so far, so drop that too."""
+    clear = getattr(getattr(deps, "brain", None), "clear_history", None)
+    if clear:
+        clear()
+
+
 def _confirm(deps, on_yes, no: str, yes_rx: re.Pattern = _YES) -> None:
     """Ask the next utterance for a yes. deps.pending returns None if the user said something else."""
 
     def reply(text: str):
+        text = text.replace("\u2019", "'")
+        if _NO.search(text):  # first, because "no, don't forget everything" contains the magic words
+            return _say(no)
         if yes_rx.search(text):
             return _say(on_yes())
-        return _say(no) if _NO.search(text) or _YES.search(text) else None
+        return _say(no) if _YES.search(text) else None
 
     deps.pending = reply
 
@@ -146,9 +162,10 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
 
             def wipe() -> str:
                 mem.wipe()
+                _clear_history(deps)
                 return "Done. I've forgotten all your notes and reminders."
 
-            _confirm(deps, wipe, "Okay, I'll keep everything.", re.compile(r"\bforget\s+everything\b", re.I))
+            _confirm(deps, wipe, "Okay, I'll keep everything.", _YES_WIPE)
             yield "This deletes all your notes and reminders for good."
             yield "To go ahead, say: yes, forget everything."
             return
@@ -159,6 +176,7 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
 
         def forget() -> str:
             mem.forget(found[0])
+            _clear_history(deps)
             return "Forgotten."
 
         _confirm(deps, forget, "Okay, I'll keep it.")

@@ -96,7 +96,7 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
     pending = getattr(deps, "pending", None)
     if pending is not None:  # Lumen just asked a question: is this the answer?
         deps.pending = None
-        answer = pending(text)
+        answer = pending(text) if time.monotonic() <= deps.pending_until else None
         if answer is not None:
             deps.last_route, deps.last_route_ms = "answer", 0.0
             async for sentence in answer:
@@ -147,7 +147,7 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
             yield bad
             return
         prompt = READ_PROMPT if reading else HAZARDS if asks_permission(text) else look_prompt(text)
-        async for sentence in guard(text, deps.brain.reply(prompt, encode(img), 400 if reading else 200)):
+        async for sentence in guard(text, deps.brain.reply(prompt, encode(img), 400 if reading else 200, said=text)):
             yield sentence
         return
     if r.action == "find_object":
@@ -164,7 +164,7 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         prompt += "\n\nNotes I asked you to remember. Use them only if they help answer:\n" + "\n".join(f"- {t}" for _, t in notes)
         if not deps.cloud_memory and getattr(brain, "fallback", None):
             brain = brain.fallback  # notes never go to a cloud model unless the user allowed it
-    async for sentence in guard(text, brain.reply(prompt), camera=False):
+    async for sentence in guard(text, brain.reply(prompt, said=text), camera=False):
         yield sentence
 
 
@@ -280,6 +280,7 @@ async def run_loop(debug: bool = False) -> None:
                 memory=memory,
                 cloud_memory=cfg.cloud_memory,
                 pending=None,
+                pending_until=0.0,
                 paused=False,
                 last_route="chat",
                 last_route_ms=0.0,
@@ -294,6 +295,7 @@ async def run_loop(debug: bool = False) -> None:
             def interrupt(now: float) -> None:
                 nonlocal barge_in_flag
                 barge_in_flag = True
+                deps.pending = None  # a question that was cut off can't be answered
                 gate.barge_in(now)
                 mouth.stop()
                 audio.stop_playback()
@@ -385,6 +387,7 @@ async def run_loop(debug: bool = False) -> None:
                     await asyncio.sleep(0.25)  # let its own voice fade from the room
                     ears.drop()
                     gate.arm(loop.time(), 12.0)
+                    deps.pending_until = time.monotonic() + 15.0  # the answer may end after the window opens
 
             async def speak_reminders() -> None:
                 nonlocal turn_task

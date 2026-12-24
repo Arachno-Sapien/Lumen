@@ -116,6 +116,11 @@ class Brain:
         else:
             self.history.clear()
 
+    def clear_history(self) -> None:
+        self.history.clear()
+        if self.fallback is not None:
+            self.fallback.clear_history()
+
     async def _stream_ollama(self, text: str, image_b64: str | None, max_tokens: int = 200) -> AsyncIterator[str]:
         user_msg: dict = {"role": "user", "content": text}
         if image_b64:
@@ -204,10 +209,13 @@ class Brain:
         finally:
             await stream_cm.__aexit__(None, None, None)
 
-    async def reply(self, text: str, image_b64: str | None = None, max_tokens: int = 200) -> AsyncIterator[str]:
+    async def reply(
+        self, text: str, image_b64: str | None = None, max_tokens: int = 200, said: str | None = None
+    ) -> AsyncIterator[str]:
+        """Stream the answer in sentences. History keeps said (the user's own words) instead of text, if given."""
         if self.provider == "openai" and image_b64 and not self.allow_images:
             if self.fallback is not None:
-                async for sentence in self.fallback.reply(text, image_b64, max_tokens):
+                async for sentence in self.fallback.reply(text, image_b64, max_tokens, said):
                     yield sentence
                 return
             yield OFFLINE_REPLY
@@ -231,7 +239,7 @@ class Brain:
             if not collected:
                 if self.provider == "openai" and self.fallback is not None:
                     yield FALLBACK_NOTE
-                    async for s in self.fallback.reply(text, image_b64, max_tokens):
+                    async for s in self.fallback.reply(text, image_b64, max_tokens, said):
                         yield s
                 else:
                     yield OFFLINE_REPLY
@@ -241,7 +249,7 @@ class Brain:
                     yield tail
         finally:
             if collected:
-                self._record_turn(text, "".join(collected))
+                self._record_turn(said or text, "".join(collected))
 
 
 def brain_from_config(cfg: Config, client: httpx.AsyncClient) -> Brain:
