@@ -251,6 +251,8 @@ def test_everything_can_be_done_from_the_dashboard(monkeypatch, tmp_path):
     class Speaker(Laptop):
         async def play(self, audio, rate):
             played.append(rate)
+            speaking.set()
+            await asyncio.sleep(0.3)
 
     class Photo:
         async def frame(self):
@@ -262,7 +264,7 @@ def test_everything_can_be_done_from_the_dashboard(monkeypatch, tmp_path):
     async def keep(*_):
         pass
 
-    played, closed, sent = [], [], []
+    played, closed, sent, speaking = [], [], [], asyncio.Event()
     (tmp_path / "turns.jsonl").touch()
     (tmp_path / "config.toml").write_text('voice = "en_GB-northern_english_male-medium"\n', encoding="utf-8")
     for name, value in {"LaptopAudio": Speaker, "Camera": Photo, "MEMORY_DB": tmp_path / "m.db", "stored_key": lambda: "0" * 64,
@@ -300,6 +302,16 @@ def test_everything_can_be_done_from_the_dashboard(monkeypatch, tmp_path):
         assert await desk.do["add_note"]({"text": "  "})
         await desk.do["ask"]({"text": "What do you remember about the spare key?"})
         await until(lambda: any("blue pot" in t for t in replies()))
+        # Forgetting a note while Lumen is still reading it out.
+        speaking.clear()
+        await desk.do["ask"]({"text": "What do you remember about the spare key?"})
+        await asyncio.wait_for(speaking.wait(), 20)
+        await desk.do["delete_note"]({"id": (await desk.status())["notes"][0]["id"]})
+        await until(lambda: desk._state == "listening")
+        await desk.do["ask"]({"text": "Repeat that."})
+        await until(lambda: "There's nothing to repeat." in replies() and desk._state == "listening")
+        await desk.do["add_note"]({"text": "the spare key is under the blue pot"})
+
         assert await desk.do["add_reminder"]({"text": "x", "at": "2020-01-01T10:00"})
         await desk.do["add_reminder"]({"text": "call Ali", "at": "2099-01-01T10:00"})
 
@@ -326,7 +338,7 @@ def test_everything_can_be_done_from_the_dashboard(monkeypatch, tmp_path):
 
     asyncio.run(go())
     rows = [json.loads(x) for x in (tmp_path / "turns.jsonl").read_text().splitlines()]
-    assert [r["route"] for r in rows] == ["find_object", "recall"] and all(r["typed"] for r in rows)
+    assert [r["route"] for r in rows] == ["find_object", "recall", "recall", "repeat"] and all(r["typed"] for r in rows)
 
 
 def test_the_secret_is_only_shown_to_this_users_programs(monkeypatch):

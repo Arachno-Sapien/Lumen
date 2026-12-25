@@ -167,3 +167,16 @@ def test_history_keeps_the_question_not_the_notes_sent_with_it():
     assert b.history[0]["content"] == "Can Sara eat this?"
     b.clear_history()
     assert b.history == []
+
+
+def test_a_reply_being_given_while_the_history_is_cleared_is_not_kept():
+    b = Brain(httpx.AsyncClient(transport=ollama_stream("Your code is 4512. ", "Anything else you need?")), "m")
+
+    async def go():
+        async for _ in b.reply("what's my code"):
+            b.clear_history()  # the user deletes the note while it's being read out
+
+    asyncio.run(go())
+    assert b.history == []
+    collect(b, "hello")
+    assert len(b.history) == 2

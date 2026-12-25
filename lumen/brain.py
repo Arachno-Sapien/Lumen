@@ -103,6 +103,7 @@ class Brain:
         self.fallback = fallback
         self.first_token_timeout_s = first_token_timeout_s
         self.history: list[dict] = []
+        self._era = 0  # goes up when the history is cleared, so a reply still being given isn't added afterwards
         self.last_usage: dict | None = None
 
     def __repr__(self) -> str:
@@ -121,6 +122,7 @@ class Brain:
 
     def clear_history(self) -> None:
         self.history.clear()
+        self._era += 1
         if self.fallback is not None:
             self.fallback.clear_history()
 
@@ -227,6 +229,7 @@ class Brain:
         self.last_usage = None
         sb = _SentenceBuffer()
         collected: list[str] = []
+        era = self._era
         start = self._stream_openai if self.provider == "openai" else self._stream_ollama
         stream = start(text, image_b64, max_tokens)
 
@@ -251,7 +254,7 @@ class Brain:
                 if tail:
                     yield tail
         finally:
-            if collected:
+            if collected and era == self._era:
                 self._record_turn(said or text, "".join(collected))
 
 

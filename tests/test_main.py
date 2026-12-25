@@ -487,7 +487,7 @@ def test_repeat_battery_and_the_sound_of_the_voice():
     d.last_reply = ["It's noon.", "Lunch time."]
     assert run("Say that again.", d) == ["It's noon.", "Lunch time."] and d.brain_calls == 0
     d.last_reply = []
-    assert "haven't said" in run("Repeat that.", d)[0]
+    assert "nothing to repeat" in run("Repeat that.", d)[0]
     assert run("Call an ambulance!", d)[0].startswith("I can't call for help") and d.brain_calls == 0
     assert battery_words(None) == "This computer has no battery."
     assert battery_words(SimpleNamespace(percent=79.6, power_plugged=False)) == "The laptop's battery is at 80 percent."

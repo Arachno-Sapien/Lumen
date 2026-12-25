@@ -208,7 +208,7 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         yield r.arg
         return
     if r.action == "repeat":
-        for sentence in deps.last_reply or ["I haven't said anything yet."]:
+        for sentence in deps.last_reply or ["There's nothing to repeat."]:
             yield sentence
         return
     if r.action == "battery":
@@ -530,6 +530,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                 await state("thinking")
                 first_sentence_ms: float | None = None
                 spoken_parts: list[str] = []
+                before = deps.last_reply
                 error_name: str | None = None
 
                 def set_error(name: str) -> None:
@@ -553,7 +554,8 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                     pass
                 finally:
                     _debug_line(debug, f"assistant={' '.join(spoken_parts)!r}")
-                    if spoken_parts and deps.last_route != "repeat":
+                    # If something was forgotten meanwhile, last_reply was emptied, and this reply may contain it.
+                    if spoken_parts and deps.last_route != "repeat" and deps.last_reply is before:
                         deps.last_reply = spoken_parts
                     first_audio_ms = (
                         (first_audio_ts - speech_end) * 1000 if first_audio_ts is not None else None
