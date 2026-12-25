@@ -42,14 +42,14 @@ The question behind the project: how much of a private, camera-aware voice assis
 | Phase | Part | Built | Tested |
 |---|---|---|---|
 | 0 | Benchmark harness and model selection | yes | yes, on the reference laptop |
-| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 29 live turns. More live turns and the Wi-Fi-off session pending. |
+| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 44 live turns. More live turns and the Wi-Fi-off session pending. |
 | 1 | Optional API model provider | yes | automated tests only, not run against a real provider |
 | 2 | Scene questions and reading | yes | stock and generated images, three live webcam questions. Accuracy not measured. |
-| 3 | Phone client | yes | full run in a desktop browser with synthetic voice and picture, two live turns on one Android phone |
+| 3 | Phone client | yes | full run in a desktop browser with synthetic voice and picture, ten live turns on one Android phone |
 | 4 | Object detection, spatial directions, guide mode | yes | unit tests, one stock photo, drawn scenes |
 | 5 | Teach mode, stage A | prototype | simulation only, misses its target (Finding 7) |
 | 6 | Memory and reminders | yes | automated tests, including the full voice loop |
-| 7 | Accessibility: spoken introduction, conversation in text, safety questions | yes | automated tests, 30 risky questions with the real model. Not tried with a real screen reader. |
+| 7 | Accessibility: dashboard window, spoken introduction, conversation in text, safety questions | yes | automated tests, a full session driven through the dashboard, 30 risky questions with the real model. Not tried with a real screen reader. |
 | 7 | Battery mode and drain measurement | yes | unit test only, drain not measured |
 | 7 | Own wake word, user study | no | no |
 | 8 | Teach mode, stage B: fine-tuning (optional) | no | no |
@@ -357,6 +357,17 @@ The wake-word detector woke Lumen in all 48 synthetic tries, but the speech reco
 
 (Four synthetic voices, three commands.)
 
+Live use on a phone then showed the opposite fault: the start of a question said in the same breath was lost ("The time." for "What's the time?"). How much sound to keep from just before the wake word fires is a trade-off. Four voices and six questions, no pause after the wake phrase:
+
+| Kept before the wake word fires | Transcribed exactly | Word error rate | Typical fault |
+|---|---|---|---|
+| 64 ms (before) | 18 of 24 | 8.8% | "It's a time.", "Is my phone." |
+| 128 ms (now) | 19 of 24 | 6.6% | "Were your capabilities?" |
+| 192 ms | 19 of 24 | 6.7% | "This, were your capabilities." |
+| 256 ms | 15 of 24 | 14.4% | "This what's the time" |
+
+The gain is small and the sample is too, so a short pause after "hey Jarvis" still works best. Some of the "errors" are only spelling, such as "2" for "two".
+
 ### Finding 7: locating a personal object is easier than recognising it
 
 The planned grid of crops found 21 of 50 drawn objects. Replacing it with the detector's outlines, including those it couldn't name, covered the object in 48 of 50 scenes, yet it was still recognised in only 29 to 31, with 3 false alarms in 50 scenes. So the generic features, not the search, are the limit in this simulation. The objects were drawings, so real ones may do better or worse. ORBIT [[41]](10-references.md#ref-41) is the right next test.
@@ -377,18 +388,22 @@ For the paper, this is the strongest argument for testing privacy claims instead
 
 ### On a real phone
 
-First use on an Android phone over Tailscale, 25 December 2026, two turns ([log](results/2026-12-25-live-session.jsonl), last two lines). Too few to generalise.
+An Android phone over Tailscale, 25 December 2026, ten turns in two sessions ([first](results/2026-12-25-live-session.jsonl), last two lines, and [second](results/2026-12-25-phone-session.jsonl)). Too few to generalise.
 
-| Question | First audio | |
+| Question | First session | Second session |
 |---|---|---|
-| "What is the time?" | 604 ms | answered by a rule |
-| "What are you looking at?" | 6,209 ms | over the 4 s limit |
+| Camera, first question | 6,209 ms | 3,662 and 3,440 ms |
+| Camera, asked again while it's still on | | 1,891 ms |
+| Chat and notes | | 1,135 to 1,975 ms (n = 5) |
+| Answered by a rule | 604 ms | |
 
-Of the 6.2 s, 0.8 s went to asking the model which kind of question this was. A rule now covers that wording. Most of the rest is thought to be the phone opening its camera and sending one picture, but that wasn't timed. The log now records it (`frame_ms`). Three laptop webcam questions the same night took 3,947, 2,278 and 3,392 ms, the first of them including opening the camera.
+Opening the phone's camera and sending one picture took 1.13 and 1.16 s. The next picture took 0.06 s. A rule now covers "What are you looking at?", which saved about 0.8 s.
+
+The session also showed what the numbers don't. In five of seven questions the first words were lost or wrong (Finding 6). After two answers of "I can't tell", the model gave the same answer to "The time.", copying its own earlier replies. And asked for its capabilities, it invented a weather report and a calendar. Rules now answer that question.
 
 ### Speed of the full system
 
-Rehearsals with all features on, a synthetic voice and a stock photo in place of the webcam (27 commands each, logs of [24 December](results/2026-12-24-rehearsal-run4.jsonl) and [25 December](results/2026-12-25-rehearsal-run5.jsonl)). Opening a real camera adds time that isn't included. The two runs differ in code and in what else the laptop was doing, so the gap between them isn't the effect of any one change.
+Rehearsals with all features on, a synthetic voice and a stock photo in place of the webcam (27 commands each, logs of [24 December](results/2026-12-24-rehearsal-run4.jsonl) and [25 December](results/2026-12-25-rehearsal-run5.jsonl)). Opening a real camera adds time that isn't included. The two runs differ in code and in what else the laptop was doing, so the gap between them isn't the effect of any one change. A [third run](results/2026-12-25-rehearsal-run6.jsonl) with 1.3 GB of the graphics card used by other programs shows how much that matters: turns that don't need the card were as fast as before (656 ms), but chat took 1,395 ms and camera questions 1,958 ms.
 
 | Turn type | 24 Dec: median, longest | 25 Dec: median, longest | Limit (p50) |
 |---|---|---|---|
@@ -436,7 +451,7 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 ## 10. Limitations
 
 - One laptop, one operating system. Results may not carry over to other hardware.
-- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 29 live turns and one room.
+- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 44 live turns and one room.
 - The 50 prompts overlap with the sentences used to develop the router, so 47 of 50 says more about speech recognition than about routing new requests.
 - On laptop speakers, interrupting takes the Enter key or a wake word that often goes unheard over Lumen's own voice.
 - Rehearsal latencies leave out the speaker's own delay, about 0.18 s or more on this laptop.
@@ -445,7 +460,7 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 - A 2B model makes mistakes that larger ones don't. Local processing is a trade, not a free gain.
 - English only in practice. Other languages use a slower fallback that hasn't been tested in the app.
 - The accessibility benefits described here are theoretical until people who need them have used it.
-- Camera features have had four live questions in total, and their accuracy hasn't been measured.
+- Camera features have had seven live questions in total, and their accuracy hasn't been measured.
 - The connection test can't see connections made by compiled code inside a library. Only a run with the network off, or a firewall log, can.
 - "Offline" describes running the app. Installing it downloads models, and Ollama's own updater contacts the internet when a connection exists.
 

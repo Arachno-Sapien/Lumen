@@ -11,14 +11,14 @@ _N = r"(\d+|" + "|".join(sorted(_NUMBER, key=len, reverse=True)) + r")"
 _AMPM = r"(?:\s*([ap])\.?\s?m\b\.?)"
 
 _HALF_HOUR = re.compile(r"\bin\s+half\s+an\s+hour\b", re.I)
-_IN = re.compile(rf"\bin\s+{_N}\s+(second|minute|hour|day|week)s?(\s+and\s+a\s+half)?\b", re.I)
+_IN = re.compile(rf"(?:\bin|^\s*for)\s+{_N}\s+(second|minute|hour|day|week)s?(\s+and\s+a\s+half)?\b", re.I)
 _DAY = re.compile(rf"\b(?:for\s+|on\s+|next\s+|this\s+)*(today|tonight|tomorrow|{'|'.join(_DAYS)})\b", re.I)
 _PART = re.compile(r"\b(?:in\s+the\s+)?(morning|afternoon|evening)\b|\bat\s+(night)\b", re.I)
 _PAST = re.compile(rf"\b(?:at\s+)?(half|quarter)\s+(past|to)\s+{_N}{_AMPM}?", re.I)
-_CLOCK = re.compile(rf"\b(?:at|for|by)\s+{_N}(?:[:.](\d\d)|\s+(fifteen|twenty|thirty|forty|forty-five|fifty))?(?:\s+o'?clock)?{_AMPM}?"
+_CLOCK = re.compile(rf"\b(?:at|for|by)\s+{_N}\b(?!\s+(?:second|minute|hour|day|week))(?:[:.](\d\d)|\s+(fifteen|twenty|thirty|forty|forty-five|fifty))?(?:\s+o'?clock)?{_AMPM}?"
                     rf"|\b(\d{{1,2}})(?:[:.](\d\d))?{_AMPM}", re.I)
 _NAMED = re.compile(r"\b(?:at\s+)?(noon|midday|midnight)\b", re.I)
-_LEAD = re.compile(r"^\W*(?:please\s+)?(?:can\s+you\s+|could\s+you\s+)?(?:remind\s+me|set\s+(?:a|me\s+a)\s+reminder)\b", re.I)
+_LEAD = re.compile(r"^\W*(?:please\s+)?(?:can\s+you\s+|could\s+you\s+)?(?:remind\s+me|(?:set|make|add|create)\s+(?:a|me\s+a)\s+reminder|(?:\w+\s+)?a\s+reminder)\b", re.I)
 
 
 def _num(s: str) -> int:

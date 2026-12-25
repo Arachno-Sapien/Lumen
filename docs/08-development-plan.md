@@ -180,9 +180,17 @@ A crash report during testing listed a thread that wasn't Lumen's: OpenVINO's us
 
 The same crash report showed both vision models inside the Intel graphics driver at the same moment. It happened once, while a second copy of Lumen was starting. About 100 more starts in different combinations didn't repeat it, so the cause isn't proven. Compiling them one after the other costs a fraction of a second in the background, so Lumen now does that. If it crashes there again, this wasn't the reason.
 
-### D20. The laptop screen is the phone page (25 December 2026)
+### D20. A dashboard in a browser window, not a desktop toolkit (25 December 2026)
 
-A separate desktop window would mean a second interface to build and keep accessible. The phone page already had the state, the camera and the button, so it gained the conversation in text and works in the laptop's browser too. It can't yet list or delete notes, reminders and objects, which still takes voice commands. Add that if people ask for it.
+Lumen needed a terminal to start, pair a phone, change most settings and see why something failed. Most of the people it's meant for won't do that.
+
+- Decision: a local page in an Edge or Chrome app window, opened by a desktop icon. The server, the security headers and the skills to build it were already here, so it adds no dependency. Browsers also bring zoom, high contrast and screen reader support, which a toolkit such as Tk doesn't do well.
+- Cost, measured: the window uses about 35 MB of graphics memory and 640 MB of RAM. It's asked to stay off the NVIDIA card, and mostly does. App, Ollama and window together are about 3.5 GB of RAM, against a limit of 6 GB.
+- The phone page stays separate. It is a microphone and camera, and it must not be able to delete notes or change settings.
+- Laptop and phone switch by themselves. The earlier version had to be restarted with a different option.
+- Lumen starts Ollama when it isn't running. On the day this was decided, the Ollama app had closed its own server during a failed update, and nothing on screen said so.
+- Closing the window closes Lumen. A program that keeps a microphone open without anything on screen would be the wrong default here.
+- Left out: an icon next to the clock, starting with Windows, and an installer. Add them if people ask.
 
 ## 3. Budgets rebuilt from measurements
 
@@ -308,6 +316,7 @@ State on 25 December 2026:
 | Battery mode | built, except for the wake word rule |
 | Battery drain | tool built, not measured: it needs the laptop unplugged for about two hours |
 | Safety questions | built, 30 with the real model |
+| Dashboard, so that no terminal is needed | built (D20) |
 | Page accessibility | structure, contrast and text conversation done. A person still has to try it with TalkBack and VoiceOver. |
 | "Hey Lumen" wake word | not started. openWakeWord's training needs several GB of downloaded audio and hours of GPU time. |
 | Natural voice option (Kokoro) | not started, optional |

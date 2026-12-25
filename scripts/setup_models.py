@@ -217,6 +217,20 @@ def phone_status() -> None:
         print(f"  tailscale serve --bg {PORT}")
 
 
+def make_icon(folder: Path | None = None) -> bool:
+    """Put a Lumen icon on the desktop. It starts Lumen in a window, without a terminal."""
+    if sys.platform != "win32":
+        return False
+    script = (
+        "$s = New-Object -ComObject WScript.Shell; $d = if ($env:LUMEN_AT) { $env:LUMEN_AT } else { $s.SpecialFolders('Desktop') }; "
+        "$l = $s.CreateShortcut((Join-Path $d 'Lumen.lnk')); $l.TargetPath = $env:LUMEN_EXE; $l.Arguments = '-m lumen --app'; "
+        "$l.WorkingDirectory = $env:LUMEN_ROOT; $l.IconLocation = $env:LUMEN_ICO; $l.Description = 'Private voice and vision assistant'; $l.Save()"
+    )
+    env = {**os.environ, "LUMEN_ROOT": str(ROOT), "LUMEN_EXE": str(ROOT / ".venv" / "Scripts" / "pythonw.exe"),
+           "LUMEN_ICO": str(ROOT / "dashboard" / "lumen.ico"), "LUMEN_AT": str(folder or "")}
+    return subprocess.run(["powershell", "-NoProfile", "-Command", script], env=env).returncode == 0
+
+
 def main() -> int:
     if check_ollama_version() != 0:
         return 1
@@ -253,7 +267,10 @@ def main() -> int:
 
         ollama_settings()
         choose()
-    print("\nReady. Start Lumen with: uv run python -m lumen")
+    if make_icon():
+        print("\nReady. Double-click the Lumen icon on your desktop.")
+    else:
+        print("\nReady. Start Lumen with: uv run python -m lumen --app")
     return 0
 
 

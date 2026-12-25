@@ -8,13 +8,13 @@ Each phase ends with something that runs and can be demoed. Don't start a phase 
 
 | Phase | Tested automatically | Still open |
 |---|---|---|
-| 1 Voice | yes, plus 29 live turns | 30 turns, Wi-Fi off, word error rate for more speakers |
+| 1 Voice | yes, plus 44 live turns, of which 7 with Ollama stopped | 30 turns, Wi-Fi off, word error rate for more speakers |
 | 2 Eyes | stock and generated images: first sentence 0.9 to 1.6 s, trick text not obeyed, dark and blurry pictures refused. Three live webcam questions: 2.3 to 3.9 s. | 50 or more own photos marked for accuracy, camera light off after 60 s |
-| 3 Phone | full run in a desktop browser with synthetic voice and picture. One Android phone over Tailscale: paired and answered, 0.6 s for the time, 6.2 s for a first camera question (limit 4 s). | camera speed after the 25 December changes, an iPhone, TalkBack and VoiceOver, latency over 30 turns |
+| 3 Phone | full run in a desktop browser with synthetic voice and picture. One Android phone over Tailscale, 10 live turns: chat 1.1 to 2.0 s, first camera question 3.4 and 3.7 s, the next one 1.9 s (limit 4 s). | an iPhone, TalkBack and VoiceOver, latency over 30 turns |
 | 4 Finding | 84 ms detection, 11 of 13 fallback searches right | directions checked by a person in 10 or more scenes, field of view set for each camera, guide mode for 10 minutes |
 | 5 Teaching | 29 to 31 of 50 drawn objects found, 3 of 50 false alarms: **misses the target** | real objects, retuned thresholds |
 | 6 Memory | saving, recall, forgetting, reminders and encryption | a fact recalled days later, reminders in daily use |
-| 7 Accessibility and battery | spoken introduction, battery mode, conversation in text, 30 risky questions with the real model, text contrast of at least 8 to 1 in light mode and 10 to 1 in dark mode | battery drain, TalkBack and VoiceOver, own wake word, study with at least three people |
+| 7 Accessibility and battery | spoken introduction, battery mode, conversation in text, 30 risky questions with the real model, dashboard driven through a full session with the real models, text contrast of at least 6.7 to 1 | battery drain, the dashboard and phone page with Narrator, TalkBack and VoiceOver, own wake word, study with at least three people |
 
 ## Phases
 
@@ -92,7 +92,7 @@ Done when: a fact stored on Monday is recalled on Wednesday, "forget everything"
 
 ### Phase 7: accessibility and battery polish (partly built)
 
-Built: the battery modifier, the end-of-speech setting, the spoken introduction, the conversation in text, and the safety questions. Open: the screen-reader pass with a real screen reader, the drain test, the wake word and the user study.
+Built: the battery modifier, the end-of-speech setting, the spoken introduction, the conversation in text, the safety questions, and a dashboard window that replaces the terminal. Open: the screen-reader pass with a real screen reader, the drain test, the wake word and the user study.
 
 - Battery modifier (docs/02). Configurable end-of-speech silence.
 - Onboarding script spoken on first run.

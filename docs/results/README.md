@@ -8,6 +8,8 @@ Reference laptop, AC power, Ollama 0.40.21, `qwen3-vl:2b-instruct-q4_K_M`. Speec
 - `2026-12-24-rehearsal-run4.jsonl`: the same rehearsal with Phases 2 to 6 built, using a stock photo in place of the webcam. First audio 1,595 / 2,670 ms, higher because camera questions now get real answers. Interruption to silence 466, 493 and 467 ms, 33 of 33 turns logged.
 - `2026-12-25-rehearsal-run5.jsonl`: the same rehearsal after the Phase 7 changes. First audio 1,236 / 1,987 ms over all 27 commands, interruption to silence 442, 454 and 455 ms, 33 of 33 turns logged. "Stop talking." again correctly made no sound. `frame_ms` is new: the time to get one picture, here from a file.
 - `2026-12-25-live-session.jsonl`: six live turns with a real voice. The first four used the laptop's microphone and webcam, the last two an Android phone over Tailscale.
+- `2026-12-25-rehearsal-run6.jsonl`: the same rehearsal after the dashboard was added, with 1.3 GB of graphics memory used by other programs. First audio 1,420 / 2,335 ms, interruption to silence 377, 388 and 373 ms, 33 of 33 turns logged.
+- `2026-12-25-phone-session.jsonl`: eight live turns on an Android phone over Tailscale.
 - `2026-12-24-live-session.jsonl`: 23 live turns with a real voice after the echo fix. In the first 17, `first_audio_ms` leaves out about 183 ms of speaker delay. The last 6 were recorded after the speaker fix and include it.
 - `2026-12-24-echo-loop.jsonl`: the live session where Lumen answered its own voice (docs/09, Finding 5). Don't use its timings as normal latency.
 

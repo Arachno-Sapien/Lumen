@@ -146,7 +146,7 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
             r"(?:(?:can\s+you\s+|could\s+you\s+)?(?:tell\s+me|check)\s+(?:the\s+time(?:\s+now)?|the\s+clock(?:\s+for\s+me)?)|"
             r"(?:do\s+you\s+know\s+)?what(?:'s|\s+is)\s+the\s+time(?:\s+(?:now|right\s+now|please))?|"
             r"(?:do\s+you\s+know\s+)?what\s+time\s+(?:is\s+it|it\s+is)(?:\s+(?:now|right\s+now))?|"
-            r"current\s+time(?:\s+please)?|got\s+the\s+time|how\s+late\s+is\s+it|time\s+check)[.?\s!]*$",
+            r"current\s+time(?:\s+please)?|the\s+time|got\s+the\s+time|how\s+late\s+is\s+it|time\s+check)[.?\s!]*$",
             re.I,
         ),
         "time",
@@ -168,7 +168,8 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
     ),
     (
         re.compile(
-            r"^\W*(?:what\s+(?:can|do)\s+you\s+do|what\s+can\s+i\s+(?:say|ask)(?:\s+you)?|how\s+do\s+i\s+use\s+(?:you|this))\W*$",
+            r"^\W*(?:what\s+(?:else\s+)?(?:can|do)\s+you\s+do|what\s+can\s+you\s+help\s+(?:me\s+)?with|what\s+can\s+i\s+(?:say|ask)(?:\s+you)?|"
+            r"(?:what\s+)?(?:are|were|of)\s+(?:your\s+)?(?:capabilities|features|abilities|skills)|how\s+do\s+i\s+use\s+(?:you|this))\W*$",
             re.I,
         ),
         "help",
@@ -187,7 +188,8 @@ _RULES: list[tuple[re.Pattern[str], str, Callable[[str], str]]] = [
     # Reminders and stored notes. Questions about a memory come before the rule that saves one.
     (re.compile(r"\b(?:what|which|list|read|any|tell)\b.*\breminders\b", re.I), "list_reminders", _const("")),
     (
-        re.compile(r"^\W*(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:remind\s+me|set\s+(?:a|me\s+a)\s+reminder)\b", re.I),
+        re.compile(r"^\W*(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:remind\s+me|(?:set|make|add|create)\s+(?:a|me\s+a)\s+reminder)\b"
+                   r"|^\W*(?:\w+\s+)?a\s+reminder\s+(?:for|in|at|to)\b", re.I),  # "Set" is often heard as "Be" or "Said"
         "remind",
         _full,
     ),

@@ -40,6 +40,7 @@ Ollama runs as its own background service, which it does by default on Windows. 
 | Module | Job | Runs on | Loaded | Status |
 |---|---|---|---|---|
 | `server.py` | Starlette app, WebSocket endpoint, serves the page, pairing, finds the Tailscale address | CPU | with `--phone` | built, works on a real Android phone |
+| `desk.py` | The dashboard's server, its settings and health checks, starting Ollama, and switching between laptop and phone | CPU | with `--app` | built |
 | `devices.py` | Laptop mic, speaker and webcam adapters, battery check | CPU | at start in laptop mode | built, webcam used for three live questions |
 | `config.py` | `config.toml` loading, hardware profiles | CPU | at start | built |
 | `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) | built |
@@ -165,9 +166,17 @@ Laptop speakers feed straight back into the laptop mic. Options, from cheapest u
 3. Wake word or Enter to interrupt. This is the default. Everything else heard while Lumen speaks is ignored, and audio from before the interruption is dropped. Enter always works. The wake word only gets through when Lumen's voice at the mic is well below the user's.
 4. An echo canceller (AEC), such as the one in WebRTC. This is the real fix for talking over Lumen on speakers, and the next thing to try. Phones already have one built into the browser (Phase 3).
 
+### The dashboard
+
+`python -m lumen --app`, which is what the desktop icon runs, serves `dashboard/` at `http://localhost:8766` and opens it in an Edge or Chrome window without tabs. It's plain HTML and JS, like the phone page, and it's a remote control: the sound and camera stay in the Python process.
+
+`desk.py` has two parts. `Desk` sends the window everything it shows (state, conversation, the last picture, and every two seconds the notes, settings and health) and passes button presses to handlers in `run_loop`. `Either` stands where the microphone, speaker and camera normally are. It uses the phone while one is connected and the laptop otherwise, and it really closes the laptop's microphone when it isn't in use.
+
+Settings take effect at once and are saved to `config.toml`. Closing the window stops Lumen after about ten seconds, so a reload doesn't, and neither does closing it while a phone is connected. Access rules are in [docs/05](05-privacy-and-security.md#the-dashboard).
+
 ### Phone mode
 
-Built, tested in a desktop browser with synthetic media, and used on one Android phone. The hub listens on 127.0.0.1 only, and `tailscale serve` makes it reachable. Lumen reads the address from `tailscale serve status --json`, and ignores a page that was opened to the whole internet with Tailscale Funnel. The `mkcert` route wasn't built. The same page, opened at `http://localhost:8765`, is the laptop's screen.
+Built, tested in a desktop browser with synthetic media, and used on one Android phone. The hub listens on 127.0.0.1 only, and `tailscale serve` makes it reachable. Lumen reads the address from `tailscale serve status --json`, and ignores a page that was opened to the whole internet with Tailscale Funnel. The `mkcert` route wasn't built. The same page also works in the laptop's browser at `http://localhost:8765`.
 
 The hub serves a static page from `web/` (plain HTML and JS, no framework). The phone opens it over HTTPS, because browsers only allow camera and mic access in a secure context.
 
@@ -229,6 +238,7 @@ GenAI/
   lumen/
     __main__.py     start hub, pick laptop or phone mode
     config.py       config.toml + hardware profiles
+    desk.py         dashboard server, laptop/phone switching, starting Ollama
     server.py       Starlette app, /ws, static files, pairing, Tailscale address
     devices.py      laptop mic/speaker/camera
     audio.py        pre-roll, VAD, endpointer, wake word, STT
@@ -243,9 +253,10 @@ GenAI/
     voices.py       hear the voices and pick one (setup, or `python -m lumen.voices`)
     memory.py       SQLite tables and queries
     bench.py        stage timings + resource sampling
-  web/              index.html, style.css, app.js, mic-worklet.js
+  web/              the phone page: index.html, style.css, app.js, mic-worklet.js
+  dashboard/        the laptop window: index.html, style.css, app.js, lumen.ico
   scripts/
-    setup_models.py     one-command setup: models, Ollama, phone, voice
+    setup_models.py     one-command setup: models, Ollama, phone, voice, desktop icon
     export_vision.py    export RF-DETR and DINOv2 to ONNX
     record_testset.py   record your own voice commands for the WER test
     experiments.py      the synthetic-voice experiments behind docs/02 and docs/09

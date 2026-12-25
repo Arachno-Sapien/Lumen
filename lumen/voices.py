@@ -2,10 +2,9 @@
 
 import asyncio
 from pathlib import Path
-import re
 from typing import Callable
 
-from lumen.config import load, profile
+from lumen.config import load, profile, save
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "config.toml"
@@ -19,14 +18,6 @@ VOICES = [
     ("Northern English man", "en_GB-northern_english_male-medium"),
     ("American woman (not for commercial use)", "en_US-lessac-medium"),
 ]
-
-
-def save_voice(path: Path, voice: str) -> None:
-    """Set voice in config.toml and leave every other line alone."""
-    text = path.read_text(encoding="utf-8") if path.exists() else ""
-    line = f'voice = "{voice}"  # change with: uv run python -m lumen.voices'
-    text, found = re.subn(r"(?m)^#?[ \t]*voice[ \t]*=.*$", lambda _: line, text, count=1)
-    path.write_text(text if found else f"{line}\n{text}", encoding="utf-8", newline="\n")
 
 
 def _say(voice: str) -> None:
@@ -61,7 +52,7 @@ def choose(path: Path = CONFIG, ask: Callable[[str], str] = input, say: Callable
             print("\nVoice not changed.")
             return
         if not answer:
-            save_voice(path, heard)
+            save(path, "voice", heard)
             print("Saved. Lumen will use it the next time it starts.")
             return
         if answer.isdecimal() and 1 <= int(answer) <= len(VOICES):

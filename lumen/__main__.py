@@ -9,6 +9,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 import re
@@ -16,11 +17,13 @@ import sys
 import time
 from types import SimpleNamespace
 from typing import AsyncIterator, Callable
+import warnings
 
 import httpx
 import numpy as np
 import psutil
 
+from lumen import desk as dashboard
 from lumen.audio import Ears, Endpointer, Vad, WakeWord, default_wakeword_path, make_stt, vad_model_path
 from lumen.bench import append_jsonl, vram_mb
 from lumen.brain import brain_from_config
@@ -38,6 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "data" / "models"
 TURNS_LOG = ROOT / "data" / "logs" / "turns.jsonl"
 DEBUG_LOG = ROOT / "data" / "logs" / "debug.log"
+APP_LOG = ROOT / "data" / "logs" / "lumen.log"
 MEMORY_DB = ROOT / "data" / "memory.db"
 OLLAMA = "http://127.0.0.1:11434"
 SORRY = "Sorry, something went wrong with that one."
@@ -52,6 +56,8 @@ WELCOME = (
     "I make mistakes, so check medicine, money and traffic another way. I can't call for help in an emergency.",
     "To hear this again, ask: what can you do?",
 )
+# The speech library asks for a graphics card first, although Lumen runs it on the processor on purpose.
+warnings.filterwarnings("ignore", message="Specified provider 'CUDAExecutionProvider'")
 _WAKE_RX = re.compile(r"^\W*(?:hey|hi|hay)\W+jarvis\b\W*", re.I)
 
 
@@ -260,7 +266,8 @@ async def _warm_up(stt, synth, client: httpx.AsyncClient, model: str, keep_alive
         pass
 
 
-async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False) -> None:
+async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False, desk=None) -> None:
+    """Listen and answer until cancelled. With a desk (lumen/desk.py), the dashboard shows and controls everything."""
     if debug:
         print(f"WARNING: --debug enabled; transcripts will be written to {DEBUG_LOG}")
 
@@ -269,10 +276,30 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
     threads = prof["threads"]
 
     camera = Camera()
-    memory = reminder_task = web_task = None
+    memory = reminder_task = web_task = ollama = None
+    pages: list = []  # everything with a screen: the phone page and the dashboard
+
+    async def show(who: str, text: str) -> None:
+        for page in pages:
+            await page.show(who, text)
+
+    async def state(value: str) -> None:
+        for page in pages:
+            await page.state(value)
+
     async with httpx.AsyncClient(base_url=OLLAMA, timeout=60.0) as client:
         try:
+            if desk:
+                await desk.state("starting", "Starting the language model")
+                if await dashboard.ollama_state(client, prof["brain"]) == "stopped":
+                    ollama = dashboard.start_ollama()
+                    for _ in range(40):
+                        if await dashboard.ollama_state(client, prof["brain"]) != "stopped":
+                            break
+                        await asyncio.sleep(0.5)
             await _check_ollama(client, cfg, prof)
+            if desk:
+                await desk.state("starting", "Loading speech and hearing")
 
             vad = Vad(vad_model_path(), threads=threads["vad"])
             stt = make_stt(cfg.language, MODELS, prof)
@@ -280,16 +307,25 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
             synth, tts_rate = piper_voice(MODELS, cfg.voice or prof["tts"], threads=threads["tts"])
             memory = Memory(MEMORY_DB, stored_key())
             audio, pressed = LaptopAudio(), enter_pressed
-            if phone:
+            mobile = None
+            if phone or desk:
                 from lumen import server
 
-                audio = camera = server.Phone()
+                mobile = server.Phone()
+                mobile.online = cfg.api_model if cfg.provider == "openai" else ""
+                pages.append(mobile)
+                audio = camera = mobile
+                if desk:
+                    audio = camera = dashboard.Either(LaptopAudio(), Camera(), mobile, desk, cfg.camera_faces_user)
+                    pages.append(desk)
                 pressed = audio.pressed
-                audio.online = cfg.api_model if cfg.provider == "openai" else ""
                 pairing = server.Pairing(memory)
                 address = cfg.phone_url or await asyncio.to_thread(server.tailscale_url)
-                web_task = asyncio.create_task(server.serve(server.build(audio, pairing, server.origins_for(address))))
-                if pair or not memory.devices():
+                allowed = server.origins_for(address)
+                web_task = asyncio.create_task(server.serve(server.build(mobile, pairing, allowed), server.PORT))
+                if desk:
+                    pass  # it has its own pairing page
+                elif pair or not memory.devices():
                     server.show_pairing(address, pairing.new_token())
                 elif address:
                     print(f"Phone page: {address}")
@@ -307,25 +343,27 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                 nonlocal first_audio_ts
                 if first_audio_ts is None:
                     first_audio_ts = time.perf_counter() + getattr(audio, "latency", 0.0)
+                if desk:
+                    await desk.state("speaking")
                 await audio.play(pcm, tts_rate)
 
             mouth = Mouth(synth, play_and_mark)
 
-            async def show(who: str, text: str) -> None:
-                if phone:
-                    await audio.show(who, text)
-
             async def say_once(*sentences: str) -> None:
                 async def each():
                     for s in sentences:
-                        await show("Lumen", s)
+                        if s != "Ready.":
+                            await show("Lumen", s)
                         yield s
 
-                await mouth.speak(each())
+                try:
+                    await mouth.speak(each())
+                finally:
+                    await state("listening")
 
             async def welcome() -> None:
                 if phone:
-                    await audio.here.wait()  # nobody hears it before the page is open
+                    await mobile.here.wait()  # nobody hears it before the page is open
                 await say_once(*WELCOME)
 
             await say_once("Ready.")
@@ -375,11 +413,11 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                     just_woke = False  # the welcome says the wake phrase itself; Enter still stops it
                 if (entered or just_woke) and mouth.speaking:
                     interrupt(now)
-                    ears.drop()
+                    ears.drop(0 if entered else ears.AFTER_WAKE)  # before a key press there is only Lumen's own voice
                 elif just_woke:
                     # Cut the phrase out by time. It's often transcribed as other words ("Hey jobys").
                     gate.arm(now)
-                    ears.drop()
+                    ears.drop(ears.AFTER_WAKE)
                 elif entered:
                     gate.arm(now)
                 elif cfg.voice_interrupt and ears.barge_in(mouth.speaking):
@@ -394,10 +432,6 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
             )
 
             async def process_utterance(utt: np.ndarray, speech_end: float) -> None:
-                nonlocal first_audio_ts, barge_in_flag
-                first_audio_ts = None
-                barge_in_flag = False
-
                 t_stt = time.perf_counter()
                 text = strip_wake(await asyncio.to_thread(stt.transcribe, utt))
                 stt_ms = (time.perf_counter() - t_stt) * 1000
@@ -406,10 +440,15 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                 if len(re.findall(r"\w", text)) < 2:
                     gate.arm(loop.time())  # only the wake phrase or a noise: keep waiting for the command
                     return
+                await answer(text, speech_end, stt_ms)
 
+            async def answer(text: str, speech_end: float, stt_ms: float | None = None) -> None:
+                """Reply to one request. Without stt_ms it was typed, not spoken."""
+                nonlocal first_audio_ts, barge_in_flag
+                first_audio_ts = None
+                barge_in_flag = False
                 await show("You", text)
-                if phone:
-                    await audio.state("thinking")
+                await state("thinking")
                 first_sentence_ms: float | None = None
                 spoken_parts: list[str] = []
                 error_name: str | None = None
@@ -440,7 +479,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                     )
                     row = {
                         "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                        "stt_ms": round(stt_ms, 1),
+                        **({"stt_ms": round(stt_ms, 1)} if stt_ms is not None else {"typed": True}),
                         "route": deps.last_route,
                         "route_ms": round(deps.last_route_ms, 1),
                         "first_sentence_ms": round(first_sentence_ms, 1) if first_sentence_ms is not None else None,
@@ -452,14 +491,22 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                     if error_name is not None:
                         row["error"] = error_name
                     append_jsonl(TURNS_LOG, row)
-                    if phone:
-                        await audio.state("listening")
+                    await state("listening")
 
                 if deps.pending is not None:  # Lumen asked something, so listen without the wake word
                     await asyncio.sleep(0.25)  # let its own voice fade from the room
                     ears.drop()
                     gate.arm(loop.time(), 12.0)
                     deps.pending_until = time.monotonic() + 15.0  # the answer may end after the window opens
+
+            async def begin(coro) -> None:
+                """Start answering, dropping whatever Lumen was still doing."""
+                nonlocal turn_task
+                gate.turn_started()
+                if turn_task is not None and not turn_task.done():
+                    turn_task.cancel()
+                    await asyncio.gather(turn_task, return_exceptions=True)
+                turn_task = asyncio.create_task(coro)
 
             async def speak_reminders() -> None:
                 nonlocal turn_task
@@ -473,9 +520,121 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                             memory.done(rid)
                     await asyncio.sleep(5)
 
+            def buttons() -> dict:
+                """Everything the dashboard can ask for. Each returns a problem to show, or None."""
+
+                async def ask(m) -> None:
+                    text = m["text"].strip()[:500]
+                    if text:
+                        if mouth.speaking:
+                            interrupt(loop.time())
+                        await begin(answer(text, time.perf_counter()))
+
+                async def talk(_) -> None:
+                    desk.press()
+
+                async def stop(_) -> None:
+                    if turn_task is not None and not turn_task.done():
+                        interrupt(loop.time())
+                        gate.turn_started()  # stop only; don't wait for a command
+
+                async def mic(m) -> None:
+                    desk.muted, desk.mic_problem = m["on"] is not True, ""
+
+                async def camera_off(_) -> None:
+                    camera.close()
+
+                async def add_note(m) -> str | None:
+                    text = m["text"].strip()[:500]
+                    if not text:
+                        return "Write the note first."
+                    memory.add_fact(text, datetime.now())
+
+                async def delete_note(m) -> None:
+                    memory.forget(int(m["id"]))
+                    brain.clear_history()
+
+                async def add_reminder(m) -> str | None:
+                    due, text = dashboard.reminder_from(m, datetime.now())
+                    if due <= datetime.now():
+                        return "That time has already passed. Pick a later one."
+                    memory.add_reminder(due, text)
+
+                async def delete_reminder(m) -> None:
+                    memory.done(int(m["id"]))
+
+                async def delete_object(m) -> None:
+                    memory.forget_object(str(m["name"]))
+
+                async def wipe(_) -> None:
+                    memory.wipe()
+                    brain.clear_history()
+
+                async def change(m) -> None:
+                    nonlocal cfg, wake, tts_rate
+                    key, value = m["key"], m["value"]
+                    dashboard.change_setting(cfg, key, value)
+                    cfg = finder.cfg = replace(cfg, **{key: value})
+                    if key == "voice":
+                        mouth.synth, tts_rate = await asyncio.to_thread(piper_voice, MODELS, value, threads["tts"])
+                        await begin(say_once("This is how I sound now."))
+                    elif key == "wake_word":
+                        wake = await asyncio.to_thread(WakeWord, default_wakeword_path()) if value else None
+                    elif key == "end_silence_ms":
+                        endpointer.set_silence(value)
+
+                async def pair_phone(_) -> str | None:
+                    if not address:
+                        return "Set up Tailscale first."
+                    import segno
+
+                    link = f"{address.rstrip('/')}/#{pairing.new_token()}"
+                    await desk.send("pairing", qr=segno.make(link).svg_data_uri(scale=6, border=3, dark="#10202f", light="#ffffff"),
+                                    link=link, seconds=server.TOKEN_SECONDS)
+
+                async def unpair(_) -> None:
+                    memory.forget_devices()
+
+                async def tailscale(_) -> str | None:
+                    nonlocal address
+                    text, link = await dashboard.tailscale_serve()
+                    if link:
+                        await desk.send("link", text=text, url=link)
+                        return None
+                    address = await asyncio.to_thread(server.tailscale_url)
+                    allowed.update(server.origins_for(address))
+                    return text or None
+
+                async def ollama_start(_) -> str | None:
+                    nonlocal ollama
+                    if await dashboard.ollama_state(client, prof["brain"]) == "stopped":
+                        ollama = dashboard.start_ollama()
+                        if ollama is None:
+                            return "Ollama isn't installed. Get it from ollama.com, then try again."
+
+                return {"ask": ask, "talk": talk, "stop": stop, "mic": mic, "camera_off": camera_off, "add_note": add_note,
+                        "delete_note": delete_note, "add_reminder": add_reminder, "delete_reminder": delete_reminder,
+                        "delete_object": delete_object, "wipe": wipe, "set": change, "pair": pair_phone, "unpair": unpair,
+                        "tailscale": tailscale, "start_ollama": ollama_start}
+
+            async def dashboard_status() -> dict:
+                return {
+                    "notes": [{"id": i, "text": t, "at": at} for i, t, at in memory.notes()],
+                    "reminders": [{"id": i, "text": t, "at": due.isoformat()} for i, due, t in memory.reminders()],
+                    "objects": memory.objects(),
+                    "phone": {"address": address, "connected": mobile.connected, "paired": len(memory.devices())},
+                    "settings": {k: getattr(cfg, k) for k in dashboard.SETTINGS} | {"voice": cfg.voice or prof["tts"]},
+                    "online": mobile.online,
+                    "ollama": await dashboard.ollama_state(client, prof["brain"]),
+                    "health": await asyncio.to_thread(dashboard.health, TURNS_LOG),
+                }
+
             reminder_task = asyncio.create_task(speak_reminders())
             for net in (finder.detector.net, finder.embedder.net):  # compile now, so the first search doesn't wait
                 loop.run_in_executor(None, net.load)
+            if desk:
+                desk.do, desk.status, desk.busy = buttons(), dashboard_status, lambda: mobile.connected
+            await state("listening")
             print("Listening (say wake word or press Enter, Ctrl+C to quit)...")
             if not TURNS_LOG.exists():  # nobody has talked to Lumen on this computer yet
                 deps.last_route = "help"
@@ -485,11 +644,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                 speech_end = time.perf_counter() - endpointer.end_silence_s
                 if not gate.should_process(loop.time()):
                     continue
-                gate.turn_started()
-                if turn_task is not None and not turn_task.done():
-                    turn_task.cancel()
-                    await asyncio.gather(turn_task, return_exceptions=True)
-                turn_task = asyncio.create_task(process_utterance(utt, speech_end))
+                await begin(process_utterance(utt, speech_end))
         finally:
             for task in (reminder_task, web_task):
                 if task is not None:
@@ -498,10 +653,55 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False)
                 memory.close()
             camera.close()
             await release_brain(client, prof["brain"])
+            if ollama is not None:  # only the copy Lumen started itself
+                ollama.terminate()
+
+
+async def run_app(debug: bool = False) -> None:
+    """Run Lumen behind its dashboard window until the window is closed."""
+    from lumen import server
+
+    token = dashboard.secret(stored_key())
+    if not dashboard.port_free(dashboard.PORT):  # already running, so only show the window again
+        dashboard.open_window(token)
+        return
+    desk = dashboard.Desk(token)
+    web = asyncio.create_task(server.serve(desk.app(), dashboard.PORT))
+    watch = asyncio.create_task(desk.watch())
+    dashboard.open_window(token)
+    try:
+        if not dashboard.port_free(server.PORT):
+            await desk.state("failed", "Another copy of Lumen is running in a terminal. Close it, then open Lumen again.")
+            await desk.quit.wait()
+            return
+        voice = asyncio.create_task(run_loop(debug=debug, desk=desk))
+        leaving = asyncio.create_task(desk.quit.wait())
+        await asyncio.wait({voice, leaving}, return_when=asyncio.FIRST_COMPLETED)
+        if voice.done() and voice.exception() is not None:
+            print(f"Lumen stopped: {voice.exception()!r}", file=sys.stderr)
+            await desk.state("failed", f"Lumen couldn't start. {voice.exception()}")
+            await desk.quit.wait()
+        voice.cancel()
+        await asyncio.gather(voice, return_exceptions=True)
+    finally:
+        await desk.goodbye()
+        await asyncio.sleep(0.3)
+        watch.cancel()
+        web.cancel()
+        await asyncio.gather(watch, web, return_exceptions=True)
 
 
 def main() -> None:
     debug = "--debug" in sys.argv[1:]
+    if "--app" in sys.argv[1:]:
+        if sys.stdout is None:  # started from its icon, without a terminal
+            APP_LOG.parent.mkdir(parents=True, exist_ok=True)
+            sys.stdout = sys.stderr = APP_LOG.open("w", encoding="utf-8", buffering=1)
+        try:
+            asyncio.run(run_app(debug))
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        return
     if "--unpair" in sys.argv[1:]:
         memory = Memory(MEMORY_DB, stored_key())
         memory.forget_devices()

@@ -51,6 +51,12 @@ def _rows(path: Path):
         ("What do you see in Hamlet's character?", None),
         ("What can you do?", Route("help", "")),
         ("How do I use this?", Route("help", "")),
+        ("What are your capabilities?", Route("help", "")),
+        ("Of capabilities.", Route("help", "")),  # the start is sometimes lost after "hey Jarvis"
+        ("The time.", Route("time", "")),
+        ("The time machine is a novel.", None),
+        ("Be a reminder for two minutes.", Route("remind", "Be a reminder for two minutes.")),
+        ("Remember that I set a reminder yesterday.", Route("remember", "I set a reminder yesterday")),
         ("What can you do with leftover rice?", None),
         ("Help me!", None),
     ],

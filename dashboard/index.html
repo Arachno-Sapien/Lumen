@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen</title>
+<link rel="icon" href="lumen.ico">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body data-state="starting">
+<header>
+  <h1>Lumen</h1>
+  <button id="lamp" type="button" aria-describedby="state">Talk</button>
+  <p id="state" role="status">Starting</p>
+  <p id="hint"></p>
+  <button id="stop" class="plain" type="button" hidden>Stop talking</button>
+  <button id="mic" class="plain" type="button" hidden>Turn microphone off</button>
+  <p id="where"></p>
+</header>
+
+<div id="right">
+<nav aria-label="Pages">
+  <button type="button" data-page="talk" aria-current="page">Conversation</button>
+  <button type="button" data-page="memory">Memory</button>
+  <button type="button" data-page="phone">Phone</button>
+  <button type="button" data-page="settings">Settings</button>
+  <button type="button" data-page="health">Health</button>
+</nav>
+<div id="problem" role="alert" hidden><p></p><button type="button" class="plain">Close</button></div>
+
+<main>
+<section id="talk" aria-label="Conversation">
+  <div id="chat" tabindex="0" role="region" aria-label="What was said">
+    <div id="empty">
+      <h2>Ask something</h2>
+      <p>Press the lamp and speak, or try one of these.</p>
+      <p id="tries">
+        <button type="button" class="plain">What can you do?</button>
+        <button type="button" class="plain">What do you see?</button>
+        <button type="button" class="plain">Read this for me</button>
+        <button type="button" class="plain">What time is it?</button>
+      </p>
+      <p class="soft">The conversation stays in this window. It isn't saved.</p>
+    </div>
+    <ol id="log"></ol>
+  </div>
+  <figure id="seen" hidden>
+    <div><img id="photo" alt="The last picture Lumen looked at"><span id="box" hidden><b></b></span></div>
+    <figcaption>The last picture Lumen looked at. It isn't saved. <button type="button" id="camera-off" class="plain">Turn camera off</button></figcaption>
+  </figure>
+  <form id="ask">
+    <label for="words">Type instead of speaking</label>
+    <div class="row"><input id="words" name="words" maxlength="500" autocomplete="off"><button>Ask</button></div>
+  </form>
+</section>
+
+<section id="memory" aria-label="Memory" hidden>
+  <section aria-labelledby="notes-title">
+    <h2 id="notes-title">Notes</h2>
+    <form id="add-note"><label for="note">New note</label>
+      <div class="row"><input id="note" maxlength="500" autocomplete="off" required placeholder="My locker is number 14"><button>Save note</button></div></form>
+    <ul id="notes"></ul>
+  </section>
+  <section aria-labelledby="reminders-title">
+    <h2 id="reminders-title">Reminders</h2>
+    <form id="add-reminder">
+      <div class="row"><span><label for="what">Remind me to</label><input id="what" maxlength="200" autocomplete="off" required placeholder="call Ali"></span>
+      <span class="short"><label for="when">When</label><input id="when" type="datetime-local" required></span><button>Set reminder</button></div></form>
+    <ul id="reminders"></ul>
+    <p class="soft">Reminders are spoken while Lumen is open.</p>
+  </section>
+  <section aria-labelledby="objects-title">
+    <h2 id="objects-title">My things</h2>
+    <p>Show Lumen something of yours for five seconds, and it can look for it later. This is still a prototype and often misses.</p>
+    <form id="teach"><label for="thing">What is it called?</label>
+      <div class="row"><input id="thing" maxlength="60" autocomplete="off" required placeholder="glasses case"><button>Teach it</button></div></form>
+    <ul id="objects"></ul>
+  </section>
+  <p><button type="button" id="wipe" class="danger">Forget everything</button></p>
+</section>
+
+<section id="phone" aria-label="Phone" hidden>
+  <h2 id="phone-title">Use your phone</h2>
+  <p id="phone-state"></p>
+  <ol id="steps">
+    <li><h3>Install Tailscale</h3>
+      <p>It's a free app that connects your phone to this laptop privately. Install it on both, and sign in to the same account.</p>
+      <p><a href="https://tailscale.com/download" target="_blank" rel="noreferrer">Get Tailscale</a></p></li>
+    <li><h3>Connect it to Lumen</h3>
+      <p>You do this once. Tailscale may ask you to approve it in the browser.</p>
+      <p><button type="button" id="tailscale">Connect with Tailscale</button></p>
+      <p id="approve" hidden><span></span> <a target="_blank" rel="noreferrer">Open the link</a></p></li>
+    <li><h3>Pair your phone</h3>
+      <p>Scan the code with your phone's camera, then press Start on the page.</p>
+      <p><button type="button" id="pair">Show pairing code</button></p>
+      <figure id="code" hidden><img alt="Pairing code. Scan it with your phone's camera."><figcaption id="left"></figcaption></figure></li>
+  </ol>
+  <p><button type="button" id="unpair" class="danger" hidden>Forget all paired phones</button></p>
+</section>
+
+<section id="settings" aria-label="Settings" hidden>
+  <p class="soft">Changes are saved and used straight away.</p>
+  <fieldset id="voices"><legend>Lumen's voice</legend><p>Choosing one lets you hear it.</p></fieldset>
+  <fieldset><legend>Listening</legend>
+    <label class="check"><input type="checkbox" data-key="wake_word"> <span><b>Wake up to "hey Jarvis"</b> Without this, press the lamp to talk.</span></label>
+    <label class="check"><input type="checkbox" data-key="voice_interrupt"> <span><b>Let me talk over Lumen</b> Only with headphones. On speakers, Lumen would hear itself.</span></label>
+    <label for="pause"><b>Pause before Lumen answers</b> Make it longer if Lumen cuts you off.</label>
+    <div class="row"><input type="range" id="pause" data-key="end_silence_ms" min="200" max="2000" step="100"><output for="pause"></output></div>
+  </fieldset>
+  <fieldset><legend>Directions</legend>
+    <label class="check"><input type="radio" name="style" data-key="direction_style" value="clock"> <span><b>Like a clock</b> "At 2 o'clock, close"</span></label>
+    <label class="check"><input type="radio" name="style" data-key="direction_style" value="words"> <span><b>In words</b> "On your right, close"</span></label>
+    <label for="fov"><b>How wide the camera sees</b> Directions are wrong if this is wrong. Most laptop cameras are about 70 degrees.</label>
+    <div class="row"><input type="range" id="fov" data-key="camera_fov" min="40" max="140" step="5"><output for="fov"></output></div>
+  </fieldset>
+</section>
+
+<section id="health" aria-label="Health" hidden>
+  <dl>
+    <div><dt>Language model</dt><dd id="h-model"></dd></div>
+    <div><dt>Where answers come from</dt><dd id="h-where"></dd></div>
+    <div><dt>Time to answer you</dt><dd id="h-talk"></dd></div>
+    <div><dt>Time to answer with the camera</dt><dd id="h-look"></dd></div>
+    <div><dt>Graphics memory in use</dt><dd id="h-vram"></dd></div>
+    <div><dt>Memory Lumen uses</dt><dd id="h-ram"></dd></div>
+    <div><dt>Power</dt><dd id="h-power"></dd></div>
+  </dl>
+  <p><button type="button" id="quit" class="danger">Close Lumen</button></p>
+  <p class="soft">Closing this window also closes Lumen, unless your phone is connected. To keep it listening, minimise the window.</p>
+</section>
+</main>
+</div>
+
+<dialog id="sure" aria-labelledby="sure-title">
+  <h2 id="sure-title"></h2><p></p>
+  <form method="dialog"><button value="no" class="plain" autofocus>Keep it</button> <button value="yes" class="danger"></button></form>
+</dialog>
+</body>
+</html>

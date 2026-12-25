@@ -74,6 +74,10 @@ class Memory:
     def facts(self) -> list[str]:
         return [t for (t,) in self._db.execute("SELECT text FROM facts ORDER BY rowid")]
 
+    def notes(self) -> list[tuple[int, str, str]]:
+        """Every fact with its id and when it was saved, newest first."""
+        return self._db.execute("SELECT rowid, text, created FROM facts ORDER BY rowid DESC").fetchall()
+
     def last(self) -> tuple[int, str] | None:
         return self._db.execute("SELECT rowid, text FROM facts ORDER BY rowid DESC LIMIT 1").fetchone()
 
@@ -191,7 +195,7 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
 
         # Read back first: 3 of 7 spoken facts had a misheard word (docs/09, Finding 4).
         _confirm(deps, save, "Okay, I won't save it.")
-        yield f"I heard: {to_user(fact)}."
+        yield f"I heard: {to_user(fact).rstrip(' .')}."
         yield "Shall I remember that?"
 
     elif action == "recall":

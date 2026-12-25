@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, fields
 from pathlib import Path
+import re
 import tomllib
 from urllib.parse import urlparse
 
@@ -84,6 +85,18 @@ def load(path: Path) -> Config:
             raise ValueError("api_base must use https:// unless targeting localhost")
 
     return cfg
+
+
+def save(path: Path, key: str, value: str | int | bool) -> None:
+    """Set one setting in config.toml and leave every other line alone."""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    shown = f'"{value}"' if isinstance(value, str) else str(value).lower()
+    for lead in ("", r"#[ \t]*"):  # the setting itself first, then its commented-out example
+        rx = rf"(?m)^{lead}{key}[ \t]*=[ \t]*(?:\"[^\"\n]*\"|[^\s#]+)"
+        text, found = re.subn(rx, lambda _: f"{key} = {shown}", text, count=1)
+        if found:
+            break
+    path.write_text(text if found else f"{key} = {shown}\n{text}", encoding="utf-8", newline="\n")
 
 
 def profile(cfg: Config) -> dict:

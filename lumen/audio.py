@@ -45,10 +45,15 @@ class Endpointer:
     ) -> None:
         self.threshold = threshold
         self.min_speech_frames = max(1, math.ceil(min_speech_ms / frame_ms))
-        self.end_silence_frames = max(1, math.ceil(end_silence_ms / frame_ms))
-        self.end_silence_s = self.end_silence_frames * frame_ms / 1000
+        self._frame_ms = frame_ms
+        self.set_silence(end_silence_ms)
         self.max_utterance_frames = max(1, math.ceil(max_utterance_ms / frame_ms))
         self.reset()
+
+    def set_silence(self, ms: int) -> None:
+        """How long a pause ends what the user is saying."""
+        self.end_silence_frames = max(1, math.ceil(ms / self._frame_ms))
+        self.end_silence_s = self.end_silence_frames * self._frame_ms / 1000
 
     def reset(self) -> None:
         self._started = False
@@ -211,6 +216,10 @@ class WakeWord:
 class Ears:
     """Pre-roll buffer, VAD utterance segmentation, and sustained-speech barge-in."""
 
+    # Frames of 32 ms to keep from before the wake word was noticed. Less cuts "what's" off a question said in the same
+    # breath, more lets the end of "Jarvis" in (docs/09, Finding 6).
+    AFTER_WAKE = 4
+
     def __init__(
         self,
         prob: Callable[[np.ndarray], float],
@@ -228,11 +237,11 @@ class Ears:
         self._on_start = on_start
         self.last_prob: float = 0.0
         self._barge_streak: int = 0
-        self._drop = False
+        self._drop: int | None = None
 
-    def drop(self) -> None:
-        """Forget audio heard so far (the wake phrase, or Lumen's own voice) and wait for the command."""
-        self._drop = True
+    def drop(self, keep: int = 0) -> None:
+        """Forget audio heard so far (the wake phrase, or Lumen's own voice), except the last keep frames."""
+        self._drop = keep
 
     def barge_in(self, speaking: bool) -> bool:
         if not speaking:
@@ -263,9 +272,10 @@ class Ears:
             self.last_prob = p
             if self._on_frame is not None:
                 self._on_frame(arr, p)
-            if self._drop:
-                self._drop = capturing = False
-                tail = (active or list(preroll))[-2:]  # 64 ms, in case the command has already begun
+            if self._drop is not None:
+                heard = active or list(preroll)
+                tail = heard[len(heard) - min(self._drop, len(heard)) :]  # the command may already have begun
+                self._drop, capturing = None, False
                 preroll.clear()
                 preroll.extend([*tail, f32])
                 active.clear()

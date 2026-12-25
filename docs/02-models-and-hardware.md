@@ -127,4 +127,4 @@ Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, w
 | Search for a taught object | under 400 ms | about 970 ms | | over target: up to 32 crops instead of 16, because 16 found too little |
 | Idle CPU (listening, VAD + wake word) | under 5% | 0.32% | | real app, 60 s |
 | VRAM (Ollama, 2B loaded, with image) | under 3.6 GB | 2.94 GB | | includes about 0.3 GB used by other apps |
-| App RAM | under 6 GB | 2.9 GB | | app 1.5 GB plus Ollama 1.4 GB, during a rehearsal with the vision models loaded |
+| App RAM | under 6 GB | 2.9 GB, or about 3.5 GB with the dashboard window | | app 1.5 GB plus Ollama 1.4 GB during a rehearsal with the vision models loaded, plus 0.64 GB for the window, measured separately |

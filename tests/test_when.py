@@ -23,6 +23,9 @@ NOW = datetime(2026, 12, 24, 15, 0)  # a Thursday, 3 PM
         ("Remind me at half past six to eat.", (24, 18, 30), "eat"),
         ("Remind me tomorrow to water the plants.", (25, 9, 0), "water the plants"),
         ("Remind me on Monday evening at 7 to call home.", (28, 19, 0), "call home"),
+        ("Set a reminder for two minutes to check the rice.", (24, 15, 2), "check the rice"),
+        ("Be a reminder for two minutes.", (24, 15, 2), ""),
+        ("Remind me to rest for two minutes at 5.", (24, 17, 0), "rest for two minutes"),
     ],
 )
 def test_parse_when(said, due, task):

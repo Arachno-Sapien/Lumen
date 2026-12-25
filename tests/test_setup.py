@@ -47,3 +47,16 @@ def test_settings_change_only_after_a_yes(monkeypatch):
     assert ran == []
     setup.ollama_settings(ask=lambda _: "y")
     assert ran == [["setx", "OLLAMA_KEEP_ALIVE", "-1"]]
+
+
+def test_the_icon_starts_lumen_without_a_terminal(tmp_path):
+    import subprocess
+
+    import pytest
+
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    assert setup.make_icon(tmp_path) and (tmp_path / "Lumen.lnk").exists()
+    ask = f"$l = (New-Object -ComObject WScript.Shell).CreateShortcut('{tmp_path / 'Lumen.lnk'}'); $l.TargetPath; $l.Arguments; $l.WorkingDirectory"
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True).stdout.splitlines()
+    assert out[0].endswith("pythonw.exe") and Path(out[0]).exists() and out[1] == "-m lumen --app" and Path(out[2]) == setup.ROOT

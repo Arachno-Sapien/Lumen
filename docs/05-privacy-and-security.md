@@ -110,17 +110,29 @@ The threat model at the top of this doc assumes the default local mode. In cloud
 
 ### Where the hub listens
 
-Without `--phone`, Lumen opens no port at all. With it, Lumen listens on `127.0.0.1:8765` only, so nothing on the Wi-Fi can reach it directly. There is no setting to change that.
+In a terminal without `--phone`, Lumen opens no port at all. With it, or with the dashboard, the phone page listens on `127.0.0.1:8765` only, so nothing on the Wi-Fi can reach it directly. There is no setting to change that.
 
 `tailscale serve` passes the page on to your own Tailscale devices over HTTPS, with the traffic encrypted end to end by WireGuard. Lumen reads the address from Tailscale and won't use one that was opened to the whole internet with Tailscale Funnel. The HTTPS certificate puts the laptop's Tailscale name in a public list, so don't use a personal name for it.
 
+### The dashboard
+
+The dashboard can read and delete notes, change settings and pair phones, so it's more sensitive than the phone page.
+
+- It has its own port, `127.0.0.1:8766`. `tailscale serve` passes on only the phone page's port, so the dashboard can't be reached from a phone or another computer.
+- The window has to present a secret made from the memory key in Windows Credential Manager. Only programs run by the same Windows user can work it out. It follows `#` in the address, so it isn't sent in a request line, and the page removes it from the address at once. The window uses its own browser profile in `data/window`, so it isn't in the user's browsing history either.
+- Connections from any other website, including the phone page, are refused by their `Origin`.
+- It can't turn on an online model or change where questions are sent. That still takes an edit to `config.toml`.
+- Only listed settings are accepted, and each value is checked.
+- The conversation and the last picture are kept in memory while Lumen runs, and are never saved.
+- If Lumen has to start Ollama, it starts it for this laptop only, and stops that copy when it closes.
+
 ### Pairing a phone
 
-1. `uv run python -m lumen --phone --pair` creates a token with `secrets.token_urlsafe(32)`. It is valid for 2 minutes and works once.
-2. The terminal shows a QR code with `https://<address>/#<token>`. The token goes after `#`, so it's never sent in a request line or written to server logs. The page reads it with JavaScript, removes it from the address bar and sends it in the WebSocket `hello` message.
+1. **Show pairing code** on the dashboard, or `--phone --pair` in a terminal, creates a token with `secrets.token_urlsafe(32)`. It is valid for 2 minutes and works once.
+2. Lumen shows a QR code with `https://<address>/#<token>`. The token goes after `#`, so it's never sent in a request line or written to server logs. The page reads it with JavaScript, removes it from the address bar and sends it in the WebSocket `hello` message.
 3. The hub checks the token, then gives the phone a long-lived random device key. The phone keeps it in `localStorage`. The hub stores only a SHA-256 hash of it in `devices`.
 4. Every later connection sends the device key in `hello`. Comparison uses `hmac.compare_digest`.
-5. `uv run python -m lumen --unpair` forgets every phone, and a connected one is cut off within seconds.
+5. **Forget all paired phones**, or `--unpair` in a terminal, forgets every phone, and a connected one is cut off within seconds.
 
 Also: check the `Origin` header on WebSocket upgrade, allow one connected phone at a time, and close connections that don't send `hello` within 5 seconds.
 
@@ -128,6 +140,7 @@ Also: check the `Origin` header on WebSocket upgrade, allow one connected phone 
 
 People need to know when the mic or camera is live.
 
+- Microphone: the dashboard's lamp shows when Lumen is listening, and **Turn microphone off** closes the microphone, not only the listening.
 - Laptop camera: the hub opens it only during vision use and closes it after 60 s idle, so the hardware LED is honest.
 - Phone: browsers already show a mic and camera indicator. The page also shows a large state label (listening, thinking, looking, speaking). Connection problems are announced to screen readers. The changes during a conversation aren't, so the screen reader doesn't talk over Lumen.
 - Voice commands: "pause listening" stops processing all audio until push-to-talk or "resume", and "stop looking" closes the camera.

@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from lumen.config import load
-from lumen.voices import VOICES, choose, save_voice
+from lumen.config import load, save
+from lumen.voices import VOICES, choose
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -17,11 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
         "",
     ],
 )
-def test_save_voice_changes_only_the_voice(tmp_path, before):
+def test_saving_a_voice_changes_only_the_voice(tmp_path, before):
     path = tmp_path / "config.toml"
     path.write_text(before, encoding="utf-8")
-    save_voice(path, "en_GB-vctk-medium:p254")
-    save_voice(path, "en_GB-vctk-medium:p256")
+    save(path, "voice", "en_GB-vctk-medium:p254")
+    save(path, "voice", "en_GB-vctk-medium:p256")
     cfg = load(path)
     assert cfg.voice == "en_GB-vctk-medium:p256"
     assert path.read_text(encoding="utf-8").count("voice =") == 1
@@ -29,10 +29,10 @@ def test_save_voice_changes_only_the_voice(tmp_path, before):
         assert (cfg.wake_word, cfg.voice_interrupt) == (False, True)
 
 
-def test_save_voice_works_on_the_shipped_config(tmp_path):
+def test_saving_a_voice_works_on_the_shipped_config(tmp_path):
     path = tmp_path / "config.toml"
     path.write_text((ROOT / "config.toml").read_text(encoding="utf-8"), encoding="utf-8")
-    save_voice(path, VOICES[1][1])
+    save(path, "voice", VOICES[1][1])
     assert load(path).voice == VOICES[1][1]
 
 

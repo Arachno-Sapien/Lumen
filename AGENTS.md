@@ -41,6 +41,9 @@ uv sync
 uv run python scripts/setup_models.py
 ```
 ```bash
+uv run python -m lumen --app
+```
+```bash
 uv run python -m lumen
 ```
 ```bash

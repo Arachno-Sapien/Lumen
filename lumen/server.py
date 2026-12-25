@@ -29,7 +29,7 @@ TOKEN_SECONDS = 120.0
 MAX_MESSAGE = 2 * 2**20
 MIC, FRAME, VOICE = 0x01, 0x02, 0x81
 _HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; "
                                "worker-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
@@ -100,12 +100,18 @@ class Phone:
         self._stop = asyncio.Event()
         self.here = asyncio.Event()  # set once a page has connected
 
+    @property
+    def connected(self) -> bool:
+        return self._ws is not None
+
     def pressed(self) -> bool:
         was, self._pressed = self._pressed, False
         return was
 
     async def attach(self, ws: WebSocket) -> None:
         old, self._ws = self._ws, ws
+        while not self._mic.empty():  # sound from before this connection
+            self._mic.get_nowait()
         self.here.set()
         if old is not None:
             with contextlib.suppress(Exception):
@@ -153,7 +159,11 @@ class Phone:
 
     async def frames(self) -> AsyncIterator[np.ndarray]:
         while True:
-            yield await self._mic.get()
+            yield await self.block()
+
+    async def block(self) -> np.ndarray:
+        """The next 32 ms from the phone's microphone."""
+        return await self._mic.get()
 
     async def play(self, audio: np.ndarray, rate: int) -> None:
         if len(audio) == 0:
@@ -267,7 +277,7 @@ def origins_for(phone_url: str) -> set[str]:
     return local | ({f"{u.scheme}://{u.netloc}"} if phone_url else set())
 
 
-async def serve(app: Starlette) -> None:
+async def serve(app: Starlette, port: int) -> None:
     """Listen on this laptop only. Tailscale Serve is what makes it reachable from the phone."""
     import uvicorn
 
@@ -275,7 +285,7 @@ async def serve(app: Starlette) -> None:
         def capture_signals(self):  # Ctrl+C belongs to the voice loop
             return contextlib.nullcontext()
 
-    await Quiet(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning", access_log=False, lifespan="off", ws_max_size=MAX_MESSAGE)).serve()
+    await Quiet(uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, access_log=False, lifespan="off", ws_max_size=MAX_MESSAGE)).serve()
 
 
 def served_url(status: dict) -> str:

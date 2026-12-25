@@ -47,7 +47,7 @@ class Mouth:
         play: Callable[[np.ndarray], Awaitable[None]],
         max_queue: int = 4,
     ) -> None:
-        self._synth = synth
+        self.synth = synth  # can be swapped while running, to change the voice
         self._play = play
         self._max_queue = max_queue
         self._queue: asyncio.Queue[np.ndarray | None] | None = None
@@ -88,7 +88,7 @@ class Mouth:
                 async for sentence in sentences:
                     if not sentence or self._stopped:
                         continue
-                    audio = await asyncio.to_thread(self._synth, sentence)
+                    audio = await asyncio.to_thread(self.synth, sentence)
                     if self._stopped:
                         break
                     await q.put(audio)

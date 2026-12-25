@@ -84,6 +84,12 @@ class Finder:
 
     async def look_for(self, name: str, img: np.ndarray, deep: bool = True) -> tuple[Box | None, list[Box], bool]:
         """Return (box or None, everything detected, whether to sound sure)."""
+        box, others, certain = await self._look_for(name, img, deep)
+        if box and hasattr(self.camera, "mark"):  # the dashboard shows what was found
+            self.camera.mark(img, box)
+        return box, others, certain
+
+    async def _look_for(self, name: str, img: np.ndarray, deep: bool) -> tuple[Box | None, list[Box], bool]:
         taught, known = self.memory.taught(name), coco_name(name)
         boxes = await self.detector.boxes(img, 0.02)
         sure = [b for b in boxes if b.score >= 0.5]
