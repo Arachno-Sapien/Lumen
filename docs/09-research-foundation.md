@@ -42,14 +42,14 @@ The question behind the project: how much of a private, camera-aware voice assis
 | Phase | Part | Built | Tested |
 |---|---|---|---|
 | 0 | Benchmark harness and model selection | yes | yes, on the reference laptop |
-| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 44 live turns. More live turns and the Wi-Fi-off session pending. |
+| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 49 live turns. More live turns and the Wi-Fi-off session pending. |
 | 1 | Optional API model provider | yes | automated tests only, not run against a real provider |
-| 2 | Scene questions and reading | yes | stock and generated images, three live webcam questions. Accuracy not measured. |
+| 2 | Scene questions and reading | yes | stock and generated images, six live webcam questions. Accuracy not measured. |
 | 3 | Phone client | yes | full run in a desktop browser with synthetic voice and picture, ten live turns on one Android phone |
 | 4 | Object detection, spatial directions, guide mode | yes | unit tests, one stock photo, drawn scenes |
 | 5 | Teach mode, stage A | prototype | simulation only, misses its target (Finding 7) |
 | 6 | Memory and reminders | yes | automated tests, including the full voice loop |
-| 7 | Accessibility: dashboard window, spoken introduction, conversation in text, safety questions | yes | automated tests, a full session driven through the dashboard, 30 risky questions with the real model. Not tried with a real screen reader. |
+| 7 | Accessibility: dashboard window, spoken introduction, conversation in text, safety questions | yes | automated tests, a full session driven through the dashboard, five live turns with it, 30 risky questions with the real model. Not tried with a real screen reader. |
 | 7 | Battery mode and drain measurement | yes | unit test only, drain not measured |
 | 7 | Own wake word, user study | no | no |
 | 8 | Teach mode, stage B: fine-tuning (optional) | no | no |
@@ -401,6 +401,10 @@ Opening the phone's camera and sending one picture took 1.13 and 1.16 s. The nex
 
 The session also showed what the numbers don't. In five of seven questions the first words were lost or wrong (Finding 6). After two answers of "I can't tell", the model gave the same answer to "The time.", copying its own earlier replies. And asked for its capabilities, it invented a weather report and a calendar. Rules now answer that question.
 
+### First use of the dashboard
+
+Five live turns on the laptop, started from the desktop icon with 1.3 GB of the graphics card used by other programs, 25 December 2026 ([log](results/2026-12-25-dashboard-session.jsonl)): the time in 748 ms, three camera questions in 1,791, 1,204 and 2,940 ms, and one object search in 4,003 ms. Opening the laptop's camera took 0.73 and 0.98 s. The user reported that it works. Whether the answers were right wasn't recorded.
+
 ### Speed of the full system
 
 Rehearsals with all features on, a synthetic voice and a stock photo in place of the webcam (27 commands each, logs of [24 December](results/2026-12-24-rehearsal-run4.jsonl) and [25 December](results/2026-12-25-rehearsal-run5.jsonl)). Opening a real camera adds time that isn't included. The two runs differ in code and in what else the laptop was doing, so the gap between them isn't the effect of any one change. A [third run](results/2026-12-25-rehearsal-run6.jsonl) with 1.3 GB of the graphics card used by other programs shows how much that matters: turns that don't need the card were as fast as before (656 ms), but chat took 1,395 ms and camera questions 1,958 ms.
@@ -451,7 +455,7 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 ## 10. Limitations
 
 - One laptop, one operating system. Results may not carry over to other hardware.
-- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 44 live turns and one room.
+- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 49 live turns and one room.
 - The 50 prompts overlap with the sentences used to develop the router, so 47 of 50 says more about speech recognition than about routing new requests.
 - On laptop speakers, interrupting takes the Enter key or a wake word that often goes unheard over Lumen's own voice.
 - Rehearsal latencies leave out the speaker's own delay, about 0.18 s or more on this laptop.
@@ -460,7 +464,7 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 - A 2B model makes mistakes that larger ones don't. Local processing is a trade, not a free gain.
 - English only in practice. Other languages use a slower fallback that hasn't been tested in the app.
 - The accessibility benefits described here are theoretical until people who need them have used it.
-- Camera features have had seven live questions in total, and their accuracy hasn't been measured.
+- Camera features have had ten live questions and one live search in total, and their accuracy hasn't been measured.
 - The connection test can't see connections made by compiled code inside a library. Only a run with the network off, or a firewall log, can.
 - "Offline" describes running the app. Installing it downloads models, and Ollama's own updater contacts the internet when a connection exists.
 

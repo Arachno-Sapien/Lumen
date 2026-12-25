@@ -40,8 +40,8 @@ Ollama runs as its own background service, which it does by default on Windows. 
 | Module | Job | Runs on | Loaded | Status |
 |---|---|---|---|---|
 | `server.py` | Starlette app, WebSocket endpoint, serves the page, pairing, finds the Tailscale address | CPU | with `--phone` | built, works on a real Android phone |
-| `desk.py` | The dashboard's server, its settings and health checks, starting Ollama, and switching between laptop and phone | CPU | with `--app` | built |
-| `devices.py` | Laptop mic, speaker and webcam adapters, battery check | CPU | at start in laptop mode | built, webcam used for three live questions |
+| `desk.py` | The dashboard's server, its settings and health checks, starting Ollama, and switching between laptop and phone | CPU | with `--app` | built, used live once |
+| `devices.py` | Laptop mic, speaker and webcam adapters, battery check | CPU | at start in laptop mode | built, webcam used for six live questions |
 | `config.py` | `config.toml` loading, hardware profiles | CPU | at start | built |
 | `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) | built |
 | `router.py` | Keyword rules, then a JSON-schema LLM call for anything the rules miss (docs/08 D2) | CPU, GPU for the fallback | at start | built |

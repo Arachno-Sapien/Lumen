@@ -4,7 +4,9 @@ A private voice and vision assistant that runs entirely on your own laptop. You 
 
 Lumen is a working name. Rename it whenever you like.
 
-Status on 25 December 2026: Phases 0 to 6 are built, and most of Phase 7 (accessibility and battery), including a window that needs no terminal. The voice part has been used in real conversations, and the phone page works on a real Android phone. Finding, teaching and memory pass their automated tests but haven't had daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
+Status on 25 December 2026: Phases 0 to 6 are built, and most of Phase 7 (accessibility and battery), including a window that needs no terminal. Talking, camera questions, the window and the phone page have been used for real on one laptop and one Android phone, by one person. Finding, teaching and memory pass their automated tests but haven't had daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
+
+Still to come: a "hey Lumen" wake word, better recognition of taught objects, battery measurements, checks with screen readers, and a study with people it's meant for.
 
 ## What it does
 
@@ -120,7 +122,7 @@ For development, Lumen also runs without a window. Say "hey Jarvis" or press Ent
 uv run python -m lumen
 ```
 
-Settings are in `config.toml`, the same ones the Settings page changes. On battery, Lumen looks around less often in guide mode and frees memory sooner.
+Settings are in `config.toml`, the same ones the Settings page changes. If you work on the code, leave your own settings out of your commits. On battery, Lumen looks around less often in guide mode and frees memory sooner.
 
 ### With a phone
 

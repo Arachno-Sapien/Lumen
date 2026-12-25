@@ -121,7 +121,7 @@ Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, w
 | End-to-end voice (stop talking to first audio) | under 1.5 s | 600 and 605 ms | 1,616 and 1,593 ms | 24 December 2026, two runs of 27 synthetic commands through the real loop, including the 300 ms silence. Chat replies alone: about 1.0 to 1.7 s. Real mic still to do |
 | Barge-in, start of speech to silence | under 300 ms | 414 and 454 ms | | talking over Lumen, headphone mode only. Synthetic, three runs of 3 (410 to 483 ms). Over target. On speakers the default is Enter or the wake word (docs/09, Finding 5) |
 | VLM fresh image, first token | | about 850 ms | 912 ms | image prefill about 780 ms |
-| `look` and `read_text` end to end | under 4 s | 1.9 to 2.3 s | 2.7 s (longest of 18) | two rehearsals, synthetic voice, stock photo, without the time to open a camera. Live: 2.3 to 3.9 s with the webcam (n = 3), 6.2 s with a phone (n = 1, before the 25 December changes). |
+| `look` and `read_text` end to end | under 4 s | 1.9 to 2.3 s | 2.7 s (longest of 26) | three rehearsals, synthetic voice, stock photo, without the time to open a camera. Live: 1.2 to 3.9 s with the webcam (n = 6), 1.9 to 3.7 s with a phone (n = 3), and 6.2 s once before the 25 December changes. |
 | Detector, RF-DETR Nano, iGPU | | 76 ms | 78 ms | |
 | Embeddings, 16 crops, iGPU | | 291 ms | 405 ms | |
 | Search for a taught object | under 400 ms | about 970 ms | | over target: up to 32 crops instead of 16, because 16 found too little |
