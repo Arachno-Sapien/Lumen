@@ -201,6 +201,11 @@ def test_picture_size_is_read_without_opening_it():
     bomb[i + 5 : i + 9] = b"\xff\xff\xff\xff"  # claims to be 65535 x 65535
     assert server.jpeg_size(bytes(bomb)) == (65535, 65535)
     png = cv2.imencode(".png", np.zeros((8, 8, 3), np.uint8))[1].tobytes()
+    j = small.index(b"\xff\xc0")
+    pretend = b"\xff\xc0\x00\x0b\x08\x00\x10\x00\x10\x01\x01\x11\x00"  # a header that says 16 x 16
+    for odd in (b"\xff" + b"\x00\x02", b"\xff\x01\x00\x02", b"\xff\xd0\x00\x02", b"\xff\xda\x00\x02"):
+        assert server.jpeg_size(small[:2] + odd + pretend + bytes(bomb[2:])) is None
+        assert server.jpeg_size(small[:j] + odd + small[j:]) is None
     for junk in (b"", b"\xff\xd8", b"\xff\xd8\xff\xe0\x00\x00" + b"x" * 20, png, small[:20]):
         assert server.jpeg_size(junk) is None
 

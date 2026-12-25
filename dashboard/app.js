@@ -19,8 +19,9 @@ function connect() {
   ws.onclose = ({ code }) => {
     if (closed) return;
     if (code === 4001) return setState("failed", "Open Lumen from its icon.");
-    setState("failed", "Lumen isn't running. Open it from its icon.");
-    setTimeout(connect, 2000);
+    // Don't reconnect: once Lumen has stopped, something else could answer at this address.
+    sessionStorage.removeItem("token");
+    setState("failed", "Lumen isn't running. Close this window and open Lumen from its icon.");
   };
 }
 

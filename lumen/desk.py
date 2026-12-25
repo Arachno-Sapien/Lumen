@@ -6,12 +6,12 @@ from collections import deque
 import contextlib
 from contextlib import aclosing
 from datetime import datetime
-import hashlib
 import hmac
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import socket
 import statistics
@@ -52,9 +52,22 @@ SETTINGS: dict[str, Callable[[object], bool]] = {
 }
 
 
-def secret(key: str) -> str:
-    """What the window must show to be let in. Only programs run by the same Windows user can work it out."""
-    return hmac.new(key.encode(), b"lumen dashboard", hashlib.sha256).hexdigest()
+def new_token() -> str:
+    """Make the secret the window must show to be let in. It's new each time Lumen starts, so an old one is worth nothing.
+
+    It's kept in Windows Credential Manager, where only this user's programs can read it, for a second click on the icon.
+    """
+    import keyring
+
+    token = secrets.token_urlsafe(32)
+    keyring.set_password("lumen", "window", token)
+    return token
+
+
+def current_token() -> str:
+    import keyring
+
+    return keyring.get_password("lumen", "window") or ""
 
 
 def port_free(port: int) -> bool:
@@ -210,7 +223,7 @@ class Desk:
         await sock.accept()
         try:
             hello = json.loads(await asyncio.wait_for(sock.receive_text(), 5.0))
-            ok = isinstance(hello, dict) and hmac.compare_digest(str(hello.get("token") or "").encode(), self._token.encode())
+            ok = isinstance(hello, dict) and bool(self._token) and hmac.compare_digest(str(hello.get("token") or "").encode(), self._token.encode())
         except (TimeoutError, ValueError, KeyError, WebSocketDisconnect):
             ok = False
         if not ok:

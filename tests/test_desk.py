@@ -14,7 +14,7 @@ from lumen.devices import DeviceError
 from lumen.find import Box
 
 HERE = {"origin": "http://localhost:8766"}
-TOKEN = D.secret("0" * 64)
+TOKEN = "a-token-for-tests"
 
 
 @pytest.fixture
@@ -35,8 +35,22 @@ def read(ws, kind):
     return m
 
 
-def test_the_secret_does_not_reveal_the_memory_key():
-    assert TOKEN == D.secret("0" * 64) != D.secret("1" * 64) and "0" * 16 not in TOKEN
+def test_the_secret_is_new_for_every_start(monkeypatch):
+    import keyring
+
+    kept = {}
+    monkeypatch.setattr(keyring, "set_password", lambda app, name, value: kept.update({(app, name): value}))
+    monkeypatch.setattr(keyring, "get_password", lambda app, name: kept.get((app, name)))
+    assert D.current_token() == ""
+    first = D.new_token()
+    assert D.current_token() == first and len(first) > 40
+    assert D.new_token() != first and D.current_token() != first
+    assert list(kept) == [("lumen", "window")]  # and the key to the notes is left alone
+
+
+def test_an_empty_secret_never_opens_the_dashboard():
+    with pytest.raises(WebSocketDisconnect):
+        enter(TestClient(D.Desk("").app()), "").receive_text()
 
 
 @pytest.mark.parametrize("token,headers", [("", HERE), ("guess", HERE), ("é", HERE), (None, HERE), (TOKEN, {}), (TOKEN, {"origin": "https://evil.example"}),

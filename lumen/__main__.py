@@ -661,13 +661,13 @@ async def run_app(debug: bool = False) -> None:
     """Run Lumen behind its dashboard window until the window is closed."""
     from lumen import server
 
-    token = dashboard.secret(stored_key())
     if not dashboard.port_free(dashboard.PORT):  # already running, so only show the window again
         if dashboard.ours(dashboard.PORT):
-            dashboard.open_window(token)
+            dashboard.open_window(dashboard.current_token())
         else:
             dashboard.alert(f"Another user's program is using port {dashboard.PORT}, so Lumen can't open its window.")
         return
+    token = dashboard.new_token()
     desk = dashboard.Desk(token)
     web = asyncio.create_task(server.serve(desk.app(), dashboard.PORT))
     for _ in range(100):  # the secret goes into the window's address, so first be sure that this program answers there

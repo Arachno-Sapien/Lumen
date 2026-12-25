@@ -71,7 +71,11 @@ class Pairing:
 
 
 def jpeg_size(data: bytes) -> tuple[int, int] | None:
-    """Read width and height from a JPEG header, so a huge picture is refused before it's unpacked."""
+    """Read width and height from a JPEG header, so a huge picture is refused before it's unpacked.
+
+    Padding and markers without a length are legal before the size but phones don't write them. They are refused, because
+    reading them differently from the decoder would let a huge picture claim to be small.
+    """
     if data[:2] != b"\xff\xd8":
         return None
     i = 2
@@ -79,7 +83,7 @@ def jpeg_size(data: bytes) -> tuple[int, int] | None:
         marker, length = data[i + 1], int.from_bytes(data[i + 2 : i + 4])
         if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
             return int.from_bytes(data[i + 7 : i + 9]), int.from_bytes(data[i + 5 : i + 7])
-        if length < 2:
+        if length < 2 or marker in (0x00, 0x01, 0xDA, 0xFF) or 0xD0 <= marker <= 0xD9:
             return None
         i += 2 + length
     return None
