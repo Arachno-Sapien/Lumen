@@ -19,6 +19,7 @@ from typing import AsyncIterator, Callable
 
 import httpx
 import numpy as np
+import psutil
 
 from lumen.audio import Ears, Endpointer, Vad, WakeWord, default_wakeword_path, make_stt, vad_model_path
 from lumen.bench import append_jsonl, vram_mb
@@ -214,6 +215,11 @@ async def release_brain(client: httpx.AsyncClient, model: str) -> None:
         pass
 
 
+def open_to_network(connections) -> bool:
+    """True if Ollama accepts connections from other computers, not only from this one (docs/05)."""
+    return any(c.status == "LISTEN" and c.laddr.port == 11434 and c.laddr.ip in ("0.0.0.0", "::") for c in connections)
+
+
 async def _check_ollama(client: httpx.AsyncClient, cfg: Config, prof: dict) -> None:
     try:
         r = await client.get("/api/version", timeout=3.0)
@@ -222,7 +228,10 @@ async def _check_ollama(client: httpx.AsyncClient, cfg: Config, prof: dict) -> N
         if not version_at_least(ver, (0, 40)):
             print(f"Warning: Ollama >= 0.40 required, found {ver}. Update from the tray icon.")
     except httpx.HTTPError as e:
-        print(f"Warning: Ollama not reachable at {OLLAMA} ({e}).")
+        print(f"\nWARNING: Ollama isn't answering ({type(e).__name__}), so Lumen can't answer most questions.")
+        print("Quit Ollama from the tray icon near the clock and open it again. Lumen can stay open.\n")
+    if open_to_network(psutil.net_connections("tcp")):
+        print("WARNING: other devices on your network can use Ollama. Turn that off in the Ollama app's settings.")
 
     try:
         ps_resp = await client.get("/api/ps", timeout=3.0)

@@ -23,7 +23,7 @@ SYSTEM = (
     "question needs no tool, answer directly. Be warm but brief."
 )
 
-OFFLINE_REPLY = "I can't reach my language model right now."
+OFFLINE_REPLY = "I can't reach my language model. Please check that Ollama is running on the laptop."
 FALLBACK_NOTE = "The online model isn't answering, so I'm using the local one."
 
 _TERM_RE = re.compile(r"[.!?](?=\s|$)|\n")

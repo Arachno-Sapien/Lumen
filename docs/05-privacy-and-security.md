@@ -56,7 +56,7 @@ Built with SQLCipher through the `sqlcipher3` Python bindings, with the key kept
 - Model downloads happen only in `scripts/setup_models.py`. That script checks the Kokoro, Piper and Moonshine files against pinned SHA-256 hashes, so a tampered or swapped file is refused. The Whisper, openWakeWord and vision model files aren't pinned yet.
 - At runtime, set `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` before importing anything from Hugging Face. Then a stray `from_pretrained` fails loudly instead of quietly downloading.
 - Usage reports built into libraries are switched off in `lumen/__init__.py`, before anything else loads.
-- Ollama listens on `127.0.0.1:11434` by default. Keep it that way; never set `OLLAMA_HOST=0.0.0.0`. Only the hub talks to it.
+- Ollama listens on `127.0.0.1:11434` by default. Keep it that way; never set `OLLAMA_HOST=0.0.0.0`. The Ollama app has a setting that exposes it to the network, which does the same thing. Lumen warns at startup if Ollama is open to other computers. Only the hub talks to it.
 - Test it: disable Wi-Fi, run a full voice and vision session, and check that everything works. Make this a Phase 1 acceptance check and repeat it before every demo.
 
 ### Usage reports from libraries

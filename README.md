@@ -136,6 +136,7 @@ Only devices on your own Tailscale network can open the page. Turning on HTTPS d
 
 | Problem | Try |
 |---|---|
+| "I can't reach my language model" | Ollama isn't running. Its window can be open while its server has stopped, for example after a failed update. Quit it from the tray icon near the clock and open it again. Lumen can stay open. |
 | "localhost refused to connect" on the phone | You opened the link meant for this computer. Do step 2, then start Lumen again and scan the new code. |
 | No QR code | Tailscale isn't serving the page. Run `tailscale serve status`. |
 | "This phone isn't paired" | The code is older than two minutes or was already used. Start again with `--pair`. |

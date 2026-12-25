@@ -148,6 +148,19 @@ def test_release_brain_ignores_ollama_down():
     asyncio.run(go())
 
 
+def test_warns_only_when_ollama_is_open_to_the_network():
+    from types import SimpleNamespace
+
+    from lumen.__main__ import open_to_network
+
+    def listening(ip, port=11434, status="LISTEN"):
+        return [SimpleNamespace(laddr=SimpleNamespace(ip=ip, port=port), status=status)]
+
+    assert open_to_network(listening("0.0.0.0")) and open_to_network(listening("::"))
+    assert not open_to_network(listening("127.0.0.1"))
+    assert not open_to_network(listening("0.0.0.0", port=80)) and not open_to_network([])
+
+
 def test_foreign_vram_excludes_ollama_models():
     ps = {"models": [{"name": "qwen3-vl:2b", "size_vram": 2600 * 2**20}]}
     assert foreign_vram_mb(2893, ps) == 293
