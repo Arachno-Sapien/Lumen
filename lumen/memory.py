@@ -17,6 +17,7 @@ _YES = re.compile(
     re.I,
 )
 _YES_WIPE = re.compile(r"^\W*yes\W+(?:please\W+)?forget\s+everything\W*(?:please\W*)?$", re.I)
+_ALL = re.compile(r"^\W*(?:yes\W+)?(?:please\W+)?(?:(?:cancel|delete|remove)\s+)?(?:all|both|everything|every\s+one)(?:\s+of\s+(?:them|it))?\W*(?:please\W*)?$", re.I)
 _NO = re.compile(r"\b(?:no|nope|nah|not|never|cancel|wrong|stop|keep|don't|didn't|do\s+not)\b", re.I)
 _COMMON = set(
     "a an the is are was were am be been do does did can could would will you your i my me mine we our it its this that "
@@ -178,8 +179,9 @@ async def _say(*sentences: str) -> AsyncIterator[str]:
         yield s
 
 
-def _clear_history(deps) -> None:
-    """A forgotten note may have been quoted in the conversation so far, so drop that too."""
+def clear_history(deps) -> None:
+    """A forgotten note may have been quoted in the conversation so far, or in the last reply, so drop those too."""
+    deps.last_reply = []
     clear = getattr(getattr(deps, "brain", None), "clear_history", None)
     if clear:
         clear()
@@ -234,7 +236,7 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
 
             def wipe() -> str:
                 mem.wipe()
-                _clear_history(deps)
+                clear_history(deps)
                 return "Done. I've forgotten all your notes, reminders and objects."
 
             _confirm(deps, wipe, "Okay, I'll keep everything.", _YES_WIPE)
@@ -258,7 +260,7 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
 
         def forget() -> str:
             mem.forget(found[0])
-            _clear_history(deps)
+            clear_history(deps)
             return "Forgotten."
 
         _confirm(deps, forget, "Okay, I'll keep it.")
@@ -330,10 +332,12 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
         else:
 
             def choose(reply: str):
+                reply = reply.replace("\u2019", "'")
                 heard = set(re.findall(r"\w+", reply.lower()))
-                if heard & {"none", "no", "nothing"}:
+                # "Cancel" is a no elsewhere, but here it's what was asked for. Any other no wins: "don't cancel all of them".
+                if _NO.search(re.sub(r"\bcancel\b", "", reply, flags=re.I)) or heard & {"none", "nothing", "neither"}:
                     return _say("Okay, I'll keep them.")
-                if heard & {"all", "both", "everything", "every"}:
+                if _ALL.match(reply):
                     return _say(drop(found))
                 one = [r for r in found if (heard - _COMMON) & set(re.findall(r"\w+", r[2].lower()))]
                 return _say(drop(one[:1])) if one else None

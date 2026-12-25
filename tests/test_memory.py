@@ -218,3 +218,26 @@ def test_lists_are_notes_that_can_be_read_together(mem):
         answer(d, "Yes.")
     assert say(d, "read_list", "shopping list") == "On your shopping list: milk, eggs and bread."
     assert "nothing" in say(d, "read_list", "packing list")
+
+
+def test_a_forgotten_note_cannot_be_repeated(mem):
+    for words, reply in ((("forget", "that"), "Yes."), (("forget", "everything"), "Yes, forget everything.")):
+        mem.add_fact("my locker code is 4512", NOW)
+        d = deps_for(mem)
+        d.last_reply = ["You told me: your locker code is 4512."]
+        say(d, *words)
+        answer(d, reply)
+        assert d.last_reply == [] and mem.facts() == []
+
+
+@pytest.mark.parametrize("reply,left", [
+    ("No, don't cancel all of them.", 2), ("Don\u2019t cancel all of them.", 2), ("Not all.", 2), ("Never mind, keep them all.", 2), ("None.", 2),
+    ("All of them.", 0), ("Yes, cancel all of them please.", 0), ("Both.", 0), ("I said all kinds of things.", 2), ("The bill.", 1),
+])
+def test_only_a_clear_answer_cancels_everything(mem, reply, left):
+    d = deps_for(mem)
+    for hour, what in ((1, "call Ali"), (2, "pay my bill")):
+        mem.add_reminder(NOW + timedelta(hours=hour), what)
+    say(d, "cancel", text="Cancel my reminders.")
+    answer(d, reply)
+    assert len(mem.reminders()) == left

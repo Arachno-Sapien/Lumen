@@ -72,7 +72,8 @@ def load(path: Path) -> Config:
             # Never include the value in errors in case a secret like api_key was provided.
             raise ValueError(f"Unknown config key: {key}")
 
-    cfg = Config(**raw)
+    # Turning the wake word off has always meant button only, so "hey Lumen" is off too unless it was asked for by name.
+    cfg = Config(**{"hey_lumen": raw.get("wake_word", True), **raw})
     if cfg.provider not in ("ollama", "openai"):
         raise ValueError(f"Unsupported provider: {cfg.provider}")
 

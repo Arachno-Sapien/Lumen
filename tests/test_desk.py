@@ -307,6 +307,7 @@ def test_everything_can_be_done_from_the_dashboard(monkeypatch, tmp_path):
         await until(lambda: "This is how I sound now." in replies() and desk._state == "listening")
         await desk.do["set"]({"key": "wake_word", "value": False})
         await desk.do["set"]({"key": "end_silence_ms", "value": 800})
+        assert not load(tmp_path / "config.toml").wake_word and load(tmp_path / "config.toml").hey_lumen  # one switch leaves the other alone
 
         s = await desk.status()
         assert [n["text"] for n in s["notes"]] == ["the spare key is under the blue pot"] and s["reminders"][0]["text"] == "call Ali"

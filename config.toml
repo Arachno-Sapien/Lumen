@@ -2,8 +2,8 @@
 
 # profile = "laptop-4gb"        # "laptop-4gb" | "cpu"
 # language = "en"               # "en" uses Moonshine; other codes use Whisper base
-# wake_word = true              # false = push-to-talk only
-# hey_lumen = true              # also wake to "hey Lumen". Nearby speech is transcribed in memory to find it, then dropped
+# wake_word = true              # wake to "hey Jarvis". false = push-to-talk only, unless hey_lumen is true
+# hey_lumen = true              # same as wake_word if left out. Also wake to "hey Lumen". Nearby speech is transcribed in memory to find it, then dropped
 # end_silence_ms = 300          # silence duration before an utterance ends
 # voice_interrupt = false       # true = talking over Lumen stops it. Headphones only: with speakers it hears itself
 voice = "en_GB-northern_english_male-medium"  # change with: uv run python -m lumen.voices

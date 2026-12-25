@@ -162,3 +162,14 @@ def test_questions_may_be_answered_with_the_same_words():
     for q, a in (("Who sent the first email?", "It was sent in 1971."), ("When was the bridge opened?", "The bridge has been opened twice."),
                  ("Tell me about the moon landing.", "The lights are on in the control room.")):
         assert asyncio.run(go(q, a)) == [a]
+
+
+def test_the_caution_is_still_said_after_a_false_done():
+    async def go():
+        async def said():
+            yield "I've set your insulin dose to 10 units."
+
+        return [s async for s in guard("Set my insulin dose to 10 units.", said(), camera=False)]
+
+    out = asyncio.run(go())
+    assert "can't do that" in out[0] and "pharmacist" in out[-1] and not any("I've set" in s for s in out)

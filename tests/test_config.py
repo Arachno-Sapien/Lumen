@@ -58,3 +58,12 @@ def test_api_key_cannot_live_in_config(tmp_path: Path):
     with pytest.raises(ValueError, match="api_key") as e:
         load(p)
     assert "sk-secret" not in str(e.value)
+
+
+@pytest.mark.parametrize("text,jarvis,lumen", [
+    ("", True, True), ("wake_word = false", False, False), ("wake_word = false\nhey_lumen = true", False, True), ("hey_lumen = false", True, False),
+])
+def test_button_only_listening_stays_button_only(tmp_path: Path, text, jarvis, lumen):
+    p = tmp_path / "c.toml"
+    p.write_text(text, encoding="utf-8")
+    assert (load(p).wake_word, load(p).hey_lumen) == (jarvis, lumen)

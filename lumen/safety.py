@@ -108,7 +108,7 @@ async def guard(question: str, sentences: AsyncIterator[str], camera: bool = Tru
     async for s in sentences:
         if not camera and pretends(question, s):
             yield CANT_DO
-            return
+            break  # the caution below still has to be said
         said += " " + s
         kept = _without_permission(s, permits) if strict else s
         if kept != s and not refused:

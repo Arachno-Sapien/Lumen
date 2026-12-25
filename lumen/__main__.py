@@ -30,7 +30,7 @@ from lumen.brain import brain_from_config
 from lumen.config import Config, load, profile, version_at_least
 from lumen.devices import Camera, DeviceError, LaptopAudio, enter_pressed, keep_loaded
 from lumen.find import Detector, Embedder
-from lumen.memory import Memory, announce, stored_key, turn as memory_turn
+from lumen.memory import Memory, announce, clear_history, stored_key, turn as memory_turn
 from lumen.router import route
 from lumen.safety import HAZARDS, asks_permission, guard
 from lumen.speech import Mouth, piper_voice
@@ -439,6 +439,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                     if key in ("voice", "speed"):
                         mouth.synth, tts_rate = await asyncio.to_thread(piper_voice, MODELS, cfg.voice or prof["tts"], threads["tts"], cfg.speed)
                     elif key == "wake_word":
+                        dashboard.change_setting(cfg, "hey_lumen", cfg.hey_lumen)  # left out, it would follow wake_word at the next start
                         wake = await asyncio.to_thread(WakeWord, default_wakeword_path()) if value else None
                     elif key == "end_silence_ms":
                         endpointer.set_silence(value)
@@ -633,7 +634,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
 
                 async def delete_note(m) -> None:
                     memory.forget(int(m["id"]))
-                    brain.clear_history()
+                    clear_history(deps)
 
                 async def add_reminder(m) -> str | None:
                     due, text = dashboard.reminder_from(m, datetime.now())
@@ -643,13 +644,14 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
 
                 async def delete_reminder(m) -> None:
                     memory.done(int(m["id"]))
+                    deps.last_reply = []
 
                 async def delete_object(m) -> None:
                     memory.forget_object(str(m["name"]))
 
                 async def wipe(_) -> None:
                     memory.wipe()
-                    brain.clear_history()
+                    clear_history(deps)
 
                 async def change(m) -> None:
                     key, value = m["key"], m["value"]
