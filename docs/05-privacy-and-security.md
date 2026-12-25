@@ -118,8 +118,9 @@ In a terminal without `--phone`, Lumen opens no port at all. With it, or with th
 
 The dashboard can read and delete notes, change settings and pair phones, so it's more sensitive than the phone page.
 
-- It has its own port, `127.0.0.1:8766`. `tailscale serve` passes on only the phone page's port, so the dashboard can't be reached from a phone or another computer.
+- It has its own port, `127.0.0.1:8766`, and the window opens that exact address. `tailscale serve` passes on only the phone page's port, so the dashboard can't be reached from a phone or another computer.
 - The window has to present a secret made from the memory key in Windows Credential Manager. Only programs run by the same Windows user can work it out. It follows `#` in the address, so it isn't sent in a request line, and the page removes it from the address at once. The window uses its own browser profile in `data/window`, so it isn't in the user's browsing history either.
+- Before showing the secret to a Lumen that is already running, it checks that the program on that port belongs to the same Windows user.
 - Connections from any other website, including the phone page, are refused by their `Origin`.
 - It can't turn on an online model or change where questions are sent. That still takes an edit to `config.toml`.
 - Only listed settings are accepted, and each value is checked.

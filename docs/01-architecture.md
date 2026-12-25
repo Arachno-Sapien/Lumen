@@ -168,7 +168,7 @@ Laptop speakers feed straight back into the laptop mic. Options, from cheapest u
 
 ### The dashboard
 
-`python -m lumen --app`, which is what the desktop icon runs, serves `dashboard/` at `http://localhost:8766` and opens it in an Edge or Chrome window without tabs. It's plain HTML and JS, like the phone page, and it's a remote control: the sound and camera stay in the Python process.
+`python -m lumen --app`, which is what the desktop icon runs, serves `dashboard/` at `http://127.0.0.1:8766` and opens it in an Edge or Chrome window without tabs. It's plain HTML and JS, like the phone page, and it's a remote control: the sound and camera stay in the Python process.
 
 `desk.py` has two parts. `Desk` sends the window everything it shows (state, conversation, the last picture, and every two seconds the notes, settings and health) and passes button presses to handlers in `run_loop`. `Either` stands where the microphone, speaker and camera normally are. It uses the phone while one is connected and the laptop otherwise, and it really closes the laptop's microphone when it isn't in use.
 

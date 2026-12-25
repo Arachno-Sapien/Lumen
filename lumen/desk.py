@@ -62,9 +62,31 @@ def port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
+def ours(port: int) -> bool:
+    """True if every program listening on a port belongs to this Windows user, so it may be shown the secret."""
+    import psutil
+
+    try:
+        me = psutil.Process().username()
+        owners = [psutil.Process(c.pid).username() for c in psutil.net_connections("tcp") if c.status == "LISTEN" and c.laddr.port == port]
+    except (psutil.Error, ValueError):  # Windows doesn't say who owns another user's program
+        return False
+    return bool(owners) and all(owner == me for owner in owners)
+
+
+def alert(text: str) -> None:
+    """Show a message box, for problems that come before there is a window. Started from an icon, nothing else is visible."""
+    print(text)
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, text, "Lumen", 0x10)
+
+
 def open_window(token: str) -> None:
     """Show the dashboard in a window of its own, without tabs or an address bar, or else in the default browser."""
-    url = f"http://localhost:{PORT}/#{token}"  # after #, so it never reaches a server log
+    # Not "localhost", which can also mean ::1, where some other program could be listening.
+    url = f"http://127.0.0.1:{PORT}/#{token}"  # after #, so it never reaches a server log
     for base in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
         for app in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
             exe = Path(os.environ.get(base, "")) / app

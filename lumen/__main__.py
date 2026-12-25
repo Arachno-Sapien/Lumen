@@ -663,10 +663,21 @@ async def run_app(debug: bool = False) -> None:
 
     token = dashboard.secret(stored_key())
     if not dashboard.port_free(dashboard.PORT):  # already running, so only show the window again
-        dashboard.open_window(token)
+        if dashboard.ours(dashboard.PORT):
+            dashboard.open_window(token)
+        else:
+            dashboard.alert(f"Another user's program is using port {dashboard.PORT}, so Lumen can't open its window.")
         return
     desk = dashboard.Desk(token)
     web = asyncio.create_task(server.serve(desk.app(), dashboard.PORT))
+    for _ in range(100):  # the secret goes into the window's address, so first be sure that this program answers there
+        if await asyncio.to_thread(dashboard.ours, dashboard.PORT):
+            break
+        await asyncio.sleep(0.1)
+    else:
+        web.cancel()
+        dashboard.alert("Lumen couldn't open its window. Restart the computer and try again.")
+        return
     watch = asyncio.create_task(desk.watch())
     dashboard.open_window(token)
     try:

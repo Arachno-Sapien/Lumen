@@ -311,3 +311,37 @@ def test_everything_can_be_done_from_the_dashboard(monkeypatch, tmp_path):
     asyncio.run(go())
     rows = [json.loads(x) for x in (tmp_path / "turns.jsonl").read_text().splitlines()]
     assert [r["route"] for r in rows] == ["find_object", "recall"] and all(r["typed"] for r in rows)
+
+
+def test_the_secret_is_only_shown_to_this_users_programs(monkeypatch):
+    import socket
+    from types import SimpleNamespace
+
+    import psutil
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        port = s.getsockname()[1]
+        assert D.ours(port)  # this test is the one listening
+
+        real = psutil.Process
+        monkeypatch.setattr(psutil, "Process", lambda pid=None: real() if pid is None else SimpleNamespace(username=lambda: "PC\\someone else"))
+        assert not D.ours(port)
+
+        def hidden(pid=None):
+            if pid is None:
+                return real()
+            raise psutil.AccessDenied(pid)
+
+        monkeypatch.setattr(psutil, "Process", hidden)
+        assert not D.ours(port)
+    assert not D.ours(1)  # nobody is listening
+
+
+def test_the_window_opens_the_exact_address(monkeypatch):
+    ran = []
+    monkeypatch.setattr(D.subprocess, "Popen", ran.append)
+    monkeypatch.setattr(D.webbrowser, "open", lambda url: ran.append([url]))
+    D.open_window("tok")
+    assert len(ran) == 1 and any(f"http://127.0.0.1:{D.PORT}/#tok" in part for part in ran[0])
