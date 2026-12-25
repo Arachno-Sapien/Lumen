@@ -63,12 +63,12 @@
     <ul id="notes"></ul>
   </section>
   <section aria-labelledby="reminders-title">
-    <h2 id="reminders-title">Reminders</h2>
+    <h2 id="reminders-title">Reminders and timers</h2>
     <form id="add-reminder">
       <div class="row"><span><label for="what">Remind me to</label><input id="what" maxlength="200" autocomplete="off" required placeholder="call Ali"></span>
       <span class="short"><label for="when">When</label><input id="when" type="datetime-local" required></span><button>Set reminder</button></div></form>
     <ul id="reminders"></ul>
-    <p class="soft">Reminders are spoken while Lumen is open.</p>
+    <p class="soft">They are spoken while Lumen is open. For a timer, say: set a timer for five minutes.</p>
   </section>
   <section aria-labelledby="objects-title">
     <h2 id="objects-title">My things</h2>
@@ -102,8 +102,15 @@
 <section id="settings" aria-label="Settings" hidden>
   <p class="soft">Changes are saved and used straight away.</p>
   <fieldset id="voices"><legend>Lumen's voice</legend><p>Choosing one lets you hear it.</p></fieldset>
+  <fieldset><legend>How Lumen speaks</legend>
+    <label for="volume"><b>Loudness</b> You can also say: louder, or quieter.</label>
+    <div class="row"><input type="range" id="volume" data-key="volume" min="10" max="100" step="10"><output for="volume"></output></div>
+    <label for="speed"><b>Speed</b> You can also say: speak faster, or slower.</label>
+    <div class="row"><input type="range" id="speed" data-key="speed" min="60" max="160" step="5"><output for="speed"></output></div>
+  </fieldset>
   <fieldset><legend>Listening</legend>
-    <label class="check"><input type="checkbox" data-key="wake_word"> <span><b>Wake up to "hey Jarvis"</b> Without this, press the lamp to talk.</span></label>
+    <label class="check"><input type="checkbox" data-key="hey_lumen"> <span><b>Wake up to "hey Lumen"</b> To notice it, Lumen turns nearby speech into text on this laptop. Anything not meant for it is dropped at once and never saved.</span></label>
+    <label class="check"><input type="checkbox" data-key="wake_word"> <span><b>Wake up to "hey Jarvis"</b> This one also interrupts Lumen while it talks.</span></label>
     <label class="check"><input type="checkbox" data-key="voice_interrupt"> <span><b>Let me talk over Lumen</b> Only with headphones. On speakers, Lumen would hear itself.</span></label>
     <label for="pause"><b>Pause before Lumen answers</b> Make it longer if Lumen cuts you off.</label>
     <div class="row"><input type="range" id="pause" data-key="end_silence_ms" min="200" max="2000" step="100"><output for="pause"></output></div>

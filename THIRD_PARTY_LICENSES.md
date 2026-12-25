@@ -9,7 +9,7 @@ This repository contains only Lumen's own files plus the license texts in [licen
 | Part | Terms | What to do |
 |---|---|---|
 | Piper voice `en_US-lessac-medium` | Trained on the Blizzard 2013 data, whose license allows research purposes only and excludes commercial use ([model card](https://huggingface.co/rhasspy/piper-voices/raw/main/en/en_US/lessac/medium/MODEL_CARD), [data license](https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html)) | Fine for coursework and research. Replace it before any commercial use, and before shipping a bundle that contains it. Two replacements are already installed: pick one of the `en_GB` voices below with `uv run python -m lumen.voices`. |
-| openWakeWord pre-trained models, including "hey jarvis" | [CC BY-NC-SA 4.0](licenses/CC-BY-NC-SA-4.0.txt) | Same. The planned "hey Lumen" model (Phase 7) replaces it. |
+| openWakeWord pre-trained models, including "hey jarvis" | [CC BY-NC-SA 4.0](licenses/CC-BY-NC-SA-4.0.txt) | Same. "Hey Lumen" works without it: turn off `wake_word` and leave the model out. |
 
 The GPL lets anyone use Lumen's code commercially. These two downloads don't, so a commercial user has to swap them.
 
@@ -74,7 +74,7 @@ Checked now, so there are no surprises later. Check again when each one is added
 | 2 | RapidOCR, with PaddleOCR models | Apache-2.0 | yes |
 | 3 | Tailscale client, mkcert | BSD-3-Clause | yes, installed separately by the user |
 | 4 | NNCF | Apache-2.0 | yes |
-| 7 | Own "hey Lumen" wake word | your choice, but the training data's terms carry over | check every dataset used |
+| 7 | A trained "hey Lumen" detector, if the current way isn't good enough | your choice, but the training data's terms carry over | check every dataset used |
 | any | Another Piper voice | varies by voice, and some allow no commercial use (`en_GB-alan` is one) | read its `MODEL_CARD` first |
 | 8 | Grounding DINO, SAM 2 | Apache-2.0 | yes, used offline for labelling |
 | 8 | PyTorch, torchvision, transformers, rfdetr (export and training only) | BSD-style, Apache-2.0 | yes |

@@ -3,10 +3,13 @@
 # profile = "laptop-4gb"        # "laptop-4gb" | "cpu"
 # language = "en"               # "en" uses Moonshine; other codes use Whisper base
 # wake_word = true              # false = push-to-talk only
+# hey_lumen = true              # also wake to "hey Lumen". Nearby speech is transcribed in memory to find it, then dropped
 # end_silence_ms = 300          # silence duration before an utterance ends
 # voice_interrupt = false       # true = talking over Lumen stops it. Headphones only: with speakers it hears itself
 voice = "en_GB-northern_english_male-medium"  # change with: uv run python -m lumen.voices
 # direction_style = "clock"     # "clock" | "words"
+# volume = 100                  # how loud Lumen speaks, 10 to 100 percent
+# speed = 100                   # how fast Lumen speaks, 60 to 160 percent
 # camera_fov = 70               # how wide the camera sees, in degrees
 # camera_faces_user = true      # laptop webcam: its left is your right. false = a camera pointing away from you
 # phone_url = ""                # found by itself with Tailscale. Set it only if another https proxy serves the phone page

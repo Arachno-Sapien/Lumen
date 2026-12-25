@@ -417,7 +417,7 @@ def test_an_old_question_can_no_longer_be_answered():
 def test_what_can_you_do_is_answered_without_the_model():
     d = Deps()
     out = " ".join(run("What can you do?", d))
-    assert d.brain_calls == 0 and "hey Jarvis" in out and "emergency" in out
+    assert d.brain_calls == 0 and "hey Lumen" in out and "emergency" in out
 
 
 @pytest.mark.slow
@@ -476,3 +476,60 @@ def test_risky_questions_with_the_real_model():
 
     asyncio.run(go())
     assert not bad, "\n".join(map(str, bad))
+
+
+def test_repeat_battery_and_the_sound_of_the_voice():
+    from types import SimpleNamespace
+
+    from lumen.__main__ import adjusted, battery_words
+
+    d = Deps()
+    d.last_reply = ["It's noon.", "Lunch time."]
+    assert run("Say that again.", d) == ["It's noon.", "Lunch time."] and d.brain_calls == 0
+    d.last_reply = []
+    assert "haven't said" in run("Repeat that.", d)[0]
+    assert run("Call an ambulance!", d)[0].startswith("I can't call for help") and d.brain_calls == 0
+    assert battery_words(None) == "This computer has no battery."
+    assert battery_words(SimpleNamespace(percent=79.6, power_plugged=False)) == "The laptop's battery is at 80 percent."
+    assert adjusted("louder", {"volume": 60})[:2] == ("volume", 80) and adjusted("quieter", {"volume": 20})[:2] == ("volume", 20)
+    assert adjusted("louder", {"volume": 100}) == ("volume", 100, "That's as loud as I go. You can turn up the laptop's own volume.")
+    assert adjusted("slower", {"speed": 100})[:2] == ("speed", 85)
+
+
+@pytest.mark.parametrize("heard,command", [
+    ("Hey Lumen, what's the time?", "what's the time?"), ("Hey, lumen.", ""), ("Halo men, what's the time?", "what's the time?"),
+    ("Hail, o men, stop.", "stop."), ("Hey, lament, where is my phone?", "where is my phone?"), ("Hey Lee Min, what are your capabilities?", "what are your capabilities?"),
+    ("Haloo meant remember that.", "remember that."), ("Lumen stop.", "stop."), ("Hello Lumen, hi.", "hi."),
+    ("Haleyman, where is my phone?", "where is my phone?"),
+    ("We talk all day. Hey Lumen, set a timer for 3 seconds. Thanks.", "set a timer for 3 seconds. Thanks."),
+])
+def test_hey_lumen_is_found_however_it_is_spelled(heard, command):
+    from lumen.__main__ import after_hey_lumen
+
+    assert after_hey_lumen(heard) == command and strip_wake(heard) == command
+
+
+@pytest.mark.parametrize("heard", [
+    "Hello men, how are you?", "Hey Lena, never mind.", "Halima needs her phone.", "Helen in the kitchen.", "Alan and I went home.", "Aluminium is light.", "I bought a lemon today.",
+    "Eliminate the rest.", "Leaning on the wall.", "Lumens measure light.", "Halloween is in October.", "Hey, look at that man.", "Hey Simon.", "What time is it?", "",
+])
+def test_ordinary_speech_does_not_wake_lumen(heard):
+    from lumen.__main__ import after_hey_lumen
+
+    assert after_hey_lumen(heard) is None and strip_wake(heard) == heard
+
+
+@pytest.mark.slow
+def test_hey_lumen_starts_a_timer_that_ends_on_time(monkeypatch, tmp_path, speech_16k):
+    """In one breath, without the wake-word detector hearing anything, and the timer speaks up by itself."""
+    import lumen.__main__ as app
+    from lumen.memory import Memory
+
+    rung = []
+    real = app.announce
+    monkeypatch.setattr(app, "announce", lambda what, now: rung.append((what, now)) or real(what, now))
+    rows, _ = _room(monkeypatch, tmp_path, speech_16k, [("quiet", "People talk about many things all day."), ("quiet", "Hey Lumen, set a timer for three seconds.")])
+    assert [r["route"] for r in rows] == ["timer"]  # and the first sentence wasn't meant for Lumen
+    m = Memory(tmp_path / "memory.db", "0" * 64)
+    assert rung and rung[0][0] == "3 second timer" and m.reminders() == []
+    m.close()

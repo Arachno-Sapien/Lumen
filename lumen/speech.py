@@ -10,7 +10,7 @@ import numpy as np
 from lumen.audio import ort_options
 
 
-def piper_voice(models: Path, name: str, threads: int = 3) -> tuple[Callable[[str], np.ndarray], int]:
+def piper_voice(models: Path, name: str, threads: int = 3, speed: int = 100) -> tuple[Callable[[str], np.ndarray], int]:
     """Load a Piper voice, "name" or "name:speaker", and return (synth, sample_rate)."""
     file, _, speaker = name.partition(":")
     path = models / f"{file}.onnx"
@@ -23,7 +23,8 @@ def piper_voice(models: Path, name: str, threads: int = 3) -> tuple[Callable[[st
     import onnxruntime as ort
     from piper import PiperVoice, SynthesisConfig
 
-    settings = SynthesisConfig(speaker_id=speakers[speaker]) if speaker else None
+    pace = {"length_scale": 100 / speed} if speed != 100 else {}
+    settings = SynthesisConfig(speaker_id=speakers[speaker] if speaker else None, **pace) if speaker or pace else None
     voice = PiperVoice.load(str(path))
     voice.session = ort.InferenceSession(
         voice.session._model_path, ort_options(threads), providers=["CPUExecutionProvider"]

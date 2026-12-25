@@ -37,7 +37,7 @@ function setState(value, detail = "") {
   if (value === "listening") drawn.ready = true;
   $("hint").textContent = detail || (off ? now.mic_problem || "Lumen can't hear you. You can still type." :
     value !== "listening" ? "" : phone ? "Using your phone's microphone and camera." :
-    now.settings?.wake_word ? 'Say "hey Jarvis", or press the lamp.' : "Press the lamp, then speak.");
+    now.settings?.hey_lumen ? 'Say "hey Lumen", or press the lamp.' : now.settings?.wake_word ? 'Say "hey Jarvis", or press the lamp.' : "Press the lamp, then speak.");
   $("stop").hidden = !["thinking", "speaking"].includes(value);
   $("lamp").disabled = ["starting", "failed", "closed"].includes(value);
 }
@@ -81,7 +81,7 @@ function list(id, items, none, row) {
   drawn[id] = key;
   $(id).replaceChildren(...(items.length ? items.map((item) => {
     const { text, small, remove, sure } = row(item), li = make("li"), words = make("span", text);
-    if (small) words.append(make("small", small));
+    if (small) words.append(Object.assign(make("small", small), { ends: item.at && /^\d+ (hour|minute|second).* timer/.test(text) ? item.at : null }));
     const button = make("button", "Delete", { type: "button", className: "plain" });
     button.setAttribute("aria-label", `Delete ${text}`);
     button.onclick = () => ask(sure, text, "Delete", remove);
@@ -98,6 +98,15 @@ function ask(title, text, yes, then) {
   box.onclose = () => { if (box.returnValue === "yes") then(); };
   box.showModal();
 }
+
+// Timers count down in the list. Everything else shows its time of day.
+setInterval(() => {
+  for (const s of document.querySelectorAll("#reminders small")) {
+    if (!s.ends) continue;
+    const left = Math.max(0, Math.round((new Date(s.ends) - Date.now()) / 1000));
+    s.textContent = left ? `${left >= 60 ? `${Math.floor(left / 60)} min ` : ""}${left % 60} s left` : "Done";
+  }
+}, 500);
 
 const gb = (mb) => `${(mb / 1024).toFixed(1)} GB`;
 const speed = (s, goal) => (s ? `About ${(s.ms / 1000).toFixed(1)} seconds. ${s.ms <= goal ? "That's within" : "That's slower than"} the ${goal / 1000} second goal. Based on your last ${s.n} question${s.n > 1 ? "s" : ""}.` : "Not measured yet. Ask something first.");
@@ -200,7 +209,8 @@ const on = {
 };
 
 function shown(input) {
-  document.querySelector(`output[for="${input.id}"]`).textContent = input.id === "pause" ? `${(input.value / 1000).toFixed(1)} seconds` : `${input.value} degrees`;
+  const unit = { pause: `${(input.value / 1000).toFixed(1)} seconds`, fov: `${input.value} degrees` }[input.id];
+  document.querySelector(`output[for="${input.id}"]`).textContent = unit ?? `${input.value}%`;
 }
 function open(page) {
   $("problem").hidden = true;
@@ -216,7 +226,7 @@ $("stop").onclick = () => send("stop");
 $("mic").onclick = () => send("mic", { on: !!now.muted });
 $("camera-off").onclick = () => send("camera_off");
 $("tries").onclick = (e) => { if (e.target.type === "button") send("ask", { text: e.target.textContent }); };
-$("ask").onsubmit = (e) => { e.preventDefault(); if ($("words").value.trim()) send("ask", { text: $("words").value }); $("words").value = ""; };
+$("ask").onsubmit = (e) => { e.preventDefault(); if ($("lamp").disabled) return problem("Lumen is still starting. Try again in a moment."); if ($("words").value.trim()) send("ask", { text: $("words").value }); $("words").value = ""; };
 $("add-note").onsubmit = (e) => { e.preventDefault(); send("add_note", { text: $("note").value }); e.target.reset(); };
 $("add-reminder").onsubmit = (e) => {
   e.preventDefault();

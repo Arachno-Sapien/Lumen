@@ -89,8 +89,9 @@ def test_buttons_reach_lumen_and_problems_come_back(desk):
 
 def test_lumen_can_be_closed_while_it_is_still_starting(desk):
     ws = enter(TestClient(desk.app()))
+    ws.send_text(json.dumps({"do": "ask", "text": "hello"}))
+    assert "still starting" in read(ws, "problem")["text"]
     ws.send_text(json.dumps({"do": "quit"}))
-    ws.send_text(json.dumps({"do": "unknown"}))
     for _ in range(100):
         if desk.quit.is_set():
             break

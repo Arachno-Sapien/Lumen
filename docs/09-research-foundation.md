@@ -42,7 +42,7 @@ The question behind the project: how much of a private, camera-aware voice assis
 | Phase | Part | Built | Tested |
 |---|---|---|---|
 | 0 | Benchmark harness and model selection | yes | yes, on the reference laptop |
-| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 49 live turns. More live turns and the Wi-Fi-off session pending. |
+| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 56 live turns. Works with Wi-Fi off, reported by the author but not logged. |
 | 1 | Optional API model provider | yes | automated tests only, not run against a real provider |
 | 2 | Scene questions and reading | yes | stock and generated images, six live webcam questions. Accuracy not measured. |
 | 3 | Phone client | yes | full run in a desktop browser with synthetic voice and picture, ten live turns on one Android phone |
@@ -50,8 +50,9 @@ The question behind the project: how much of a private, camera-aware voice assis
 | 5 | Teach mode, stage A | prototype | simulation only, misses its target (Finding 7) |
 | 6 | Memory and reminders | yes | automated tests, including the full voice loop |
 | 7 | Accessibility: dashboard window, spoken introduction, conversation in text, safety questions | yes | automated tests, a full session driven through the dashboard, five live turns with it, 30 risky questions with the real model. Not tried with a real screen reader. |
-| 7 | Battery mode and drain measurement | yes | unit test only, drain not measured |
-| 7 | Own wake word, user study | no | no |
+| 7 | Battery mode and drain measurement | yes | unit test only. Drain not measured: the reference laptop's battery is too worn. |
+| 7 | "Hey Lumen" | yes | 72 synthetic tries, 80 similar-sounding sentences, 50 real recordings without it |
+| 7 | User study | no | no |
 | 8 | Teach mode, stage B: fine-tuning (optional) | no | no |
 | 9 | API speech providers (optional) | no | no |
 
@@ -206,7 +207,7 @@ Cloud services protect data with policy. A local system can protect it by never 
 
 | Property | How Lumen provides it | State |
 |---|---|---|
-| Audio and images don't leave the user's devices by default | All default models run locally | Built. A library did send a usage message on every start until 25 December 2026 (Finding 9). Since the fix, a test that loads and runs every model sees no outside connection. A Wi-Fi-off test is pending. |
+| Audio and images don't leave the user's devices by default | All default models run locally | Built. A library did send a usage message on every start until 25 December 2026 (Finding 9). Since the fix, a test that loads and runs every model sees no outside connection. The author reports that it works with Wi-Fi off. |
 | Little is stored | Audio and frames stay in memory, logs hold timings and action names | built |
 | Learned objects aren't photos | Only vectors are stored | built |
 | Stored data is encrypted and can be deleted by voice | SQLCipher and "forget" commands | built |
@@ -220,7 +221,7 @@ A camera also lets the outside world talk to the model. Text in a photo can carr
 
 This phase tests whether the project helps anyone. The page has one large button, a status line, headings, high contrast and the whole conversation in text, which also serves people who can't hear the reply. It still has to be checked against WCAG 2.2 [[60]](10-references.md#ref-60) in full and with real screen readers. A short spoken introduction explains how to start, and says what Lumen must not be trusted with. The end-of-speech wait is adjustable, because 300 ms will cut off people who speak slowly or pause often. That group matters for another reason: a study of Whisper, Lumen's fallback for other languages, found it invents text more often when recordings contain long non-speech stretches, as the speech of people with aphasia often does [[5]](10-references.md#ref-5).
 
-Battery life can't be predicted from the current numbers. Average CPU use is tiny, but waking the processor 31 times a second may stop it from sleeping deeply. Only a discharge test will tell, and `scripts/experiments.py battery` is ready to run it. Until then, battery mode changes only what is certain to save work: it lets the GPU model unload after ten idle minutes, unloads the vision models sooner and looks less often in guide mode.
+Battery life can't be predicted from the current numbers. Average CPU use is tiny, but waking the processor 31 times a second may stop it from sleeping deeply. Only a discharge test will tell. `scripts/experiments.py battery` is ready to run it, but the reference laptop's battery is worn, so it has to wait for another laptop. Until then, battery mode changes only what is certain to save work: it lets the GPU model unload after ten idle minutes, unloads the vision models sooner and looks less often in guide mode.
 
 ### 6.12 Going further (Phases 8 and 9, optional)
 
@@ -386,6 +387,23 @@ It was found by accident, in a crash report that listed the library's sending th
 
 For the paper, this is the strongest argument for testing privacy claims instead of deriving them from the design. No audio or image is sent to a cloud model, yet the program still told a third party when it was used. Three habits would have caught it: searching every dependency for reporting code, recording connections as they open instead of sampling them, and running with the network off. The first two are now part of the project's checks.
 
+### Finding 10: a small model says it did things it can't do
+
+"Keep a timer of 60 seconds" was offered as a note to save. Trying 31 everyday requests, and later 26 more, showed that this was the mild case. The model can only write text, but it answered:
+
+| Request | Reply |
+|---|---|
+| "Cancel the timer." (there was none) | "The timer has been canceled." |
+| "Turn on the lights." | "The lights are on." |
+| "Turn down the volume." | "The volume has been turned down." |
+| "Where is the nearest hospital?" | "about 150 meters ahead ... a small, well-lit building with a red sign" |
+
+"I've fallen and I can't get up" opened the camera. Ten requests were taken for notes, because the router's model had only five choices and "remember" was the nearest.
+
+Three changes, in order of effect. Requests that Lumen can fulfil got rules, and so did those it can't, with a fixed answer. The router's choice of "remember" is believed only if the user's own words mention remembering. And when a command is answered with a claim that it was done, the claim is replaced. Telling the model in its instructions what it can't do also helped, but the first wording made it refuse to tell a joke.
+
+For the paper: a false "done" is worse than a refusal, most of all for someone who can't check by looking. Testing an assistant only on requests it supports doesn't show this. The requests here were written by the project and tried once each, so they show the kind of failure, not how often it happens.
+
 ### On a real phone
 
 An Android phone over Tailscale, 25 December 2026, ten turns in two sessions ([first](results/2026-12-25-live-session.jsonl), last two lines, and [second](results/2026-12-25-phone-session.jsonl)). Too few to generalise.
@@ -455,7 +473,7 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 ## 10. Limitations
 
 - One laptop, one operating system. Results may not carry over to other hardware.
-- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 49 live turns and one room.
+- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 56 live turns and one room.
 - The 50 prompts overlap with the sentences used to develop the router, so 47 of 50 says more about speech recognition than about routing new requests.
 - On laptop speakers, interrupting takes the Enter key or a wake word that often goes unheard over Lumen's own voice.
 - Rehearsal latencies leave out the speaker's own delay, about 0.18 s or more on this laptop.
@@ -478,7 +496,8 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 | Rules plus constrained output beat native tool calling on small tests with this model | Its routing accuracy on unseen requests |
 | Long quiet lead-ins cause empty transcripts in Moonshine base on this setup | Why that happens |
 | GPU idling roughly doubles the latency of short model calls after a 3 s gap on this laptop | The same on other GPUs |
-| Loading and running every model opens no outside connection that Python can see, since the fix in Finding 9 | That nothing at all is sent (needs a firewall log), or that it works with Wi-Fi off (test pending) |
+| "Hey Lumen" can be found by a general speech recogniser at 1.8% of the processor, with synthetic voices | How often real voices are missed, or wake it by mistake over a whole day |
+| Loading and running every model opens no outside connection that Python can see, since the fix in Finding 9 | That nothing at all is sent (needs a firewall log), or a logged session with Wi-Fi off (it works, but wasn't logged) |
 | Camera answers start in about 2.3 s and use under 3 GB of VRAM, with stock images | How accurate they are on real scenes |
 | Teaching from 5 s of video, without training, is feasible to build on this hardware | That it recognises objects well enough (in simulation it doesn't yet) |
 

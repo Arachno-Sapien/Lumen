@@ -12,7 +12,7 @@ The numbers below were measured on that laptop on 3 December 2026 with `lumen/be
 | Speech to text (English) | Moonshine base | ONNX Runtime, CPU, 4 threads | about 250 MB | 175 ms per command, WER 2.8% (synthetic speech) | about 0.2 GB RAM | MIT |
 | Speech to text (other languages) | faster-whisper `base`, int8 | CTranslate2, CPU, 4 threads | about 150 MB | 0.6 to 1.05 s, WER 5.6% | about 0.2 GB | MIT |
 | Voice activity | Silero VAD v6 (file bundled with faster-whisper) | ONNX Runtime, CPU, 1 thread | 2 MB | 0.2 ms per 32 ms frame | under 50 MB | MIT |
-| Wake word | openWakeWord 0.4, bundled "hey jarvis" model for now, custom "hey lumen" model in Phase 7 | ONNX Runtime, CPU, 1 thread | a few MB | 2.5 to 3 ms per 80 ms frame | under 100 MB | Apache 2.0 code. The bundled pre-trained models are CC BY-NC-SA 4.0. |
+| Wake word | openWakeWord 0.4, bundled "hey jarvis" model. "Hey Lumen" uses the speech recogniser instead (docs/08 D21) | ONNX Runtime, CPU, 1 thread | a few MB | 2.5 to 3 ms per 80 ms frame | under 100 MB | Apache 2.0 code. The bundled pre-trained models are CC BY-NC-SA 4.0. |
 | Text to speech | Piper, `en_US-lessac-medium` voice | ONNX Runtime, CPU, 3 threads | 60 MB | first sentence 97 ms, RTF 0.053 | about 0.1 GB | Code GPL-3.0. Voice trained on Blizzard 2013 data: non-commercial use only. |
 | Text to speech (optional British voices) | Piper `en_GB-vctk-medium` (109 speakers) and `en_GB-northern_english_male-medium` | same as above | 77 and 63 MB | first sentence 97 to 140 ms, against 123 ms for lessac in the same run | about 0.1 GB | CC BY 4.0 and CC BY-SA 4.0 |
 | Text to speech (optional natural voice) | Kokoro-82M int8 | ONNX Runtime, CPU, 3 threads | 88 MB | first sentence 778 ms, RTF 0.44 | about 0.35 GB | Apache 2.0 |
@@ -95,11 +95,11 @@ The profile in `config.toml` picks a row. Profiles live in code as one dict, not
 
 ### Battery modifier
 
-Built in Phase 7, except for the wake word rule. `psutil.sensors_battery()` is read whenever one of these is used, so unplugging takes effect at once. The wake word stays on for now: idle listening measured only 0.33% CPU with it and 0.04% without, and the drain test that decides this rule (docs/08 D15) needs an unplugged laptop: `uv run python scripts/experiments.py battery NAME`.
+Built in Phase 7, except for the wake word rule. `psutil.sensors_battery()` is read whenever one of these is used, so unplugging takes effect at once. The wake word stays on: idle listening measured only 0.33% CPU with it and 0.04% without, and the drain test that decides this rule (docs/08 D15) needs a laptop with a healthy battery, which the reference laptop no longer has: `uv run python scripts/experiments.py battery NAME`.
 
 | Setting | On AC | On battery |
 |---|---|---|
-| Wake word | on | on. Turning it off is undecided until the drain test. |
+| Wake words | on | on. Turning them off is undecided, because the drain test couldn't be run. |
 | Ollama `keep_alive` | -1 (always loaded) | 10m |
 | Guide mode frame rate | 2 fps | 1 fps |
 | Vision model idle unload | 5 min | 1 min |
@@ -125,6 +125,6 @@ Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, w
 | Detector, RF-DETR Nano, iGPU | | 76 ms | 78 ms | |
 | Embeddings, 16 crops, iGPU | | 291 ms | 405 ms | |
 | Search for a taught object | under 400 ms | about 970 ms | | over target: up to 32 crops instead of 16, because 16 found too little |
-| Idle CPU (listening, VAD + wake word) | under 5% | 0.32% | | real app, 60 s |
+| Idle CPU (listening, VAD + wake word) | under 5% | 0.32% | | real app, 60 s, quiet room. With people talking nonstop nearby, "hey Lumen" adds about 1.8%. |
 | VRAM (Ollama, 2B loaded, with image) | under 3.6 GB | 2.94 GB | | includes about 0.3 GB used by other apps |
 | App RAM | under 6 GB | 2.9 GB, or about 3.5 GB with the dashboard window | | app 1.5 GB plus Ollama 1.4 GB during a rehearsal with the vision models loaded, plus 0.64 GB for the window, measured separately |

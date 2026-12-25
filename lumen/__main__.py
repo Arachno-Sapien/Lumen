@@ -30,7 +30,7 @@ from lumen.brain import brain_from_config
 from lumen.config import Config, load, profile, version_at_least
 from lumen.devices import Camera, DeviceError, LaptopAudio, enter_pressed, keep_loaded
 from lumen.find import Detector, Embedder
-from lumen.memory import Memory, stored_key, to_user, turn as memory_turn
+from lumen.memory import Memory, announce, stored_key, turn as memory_turn
 from lumen.router import route
 from lumen.safety import HAZARDS, asks_permission, guard
 from lumen.speech import Mouth, piper_voice
@@ -47,11 +47,11 @@ OLLAMA = "http://127.0.0.1:11434"
 SORRY = "Sorry, something went wrong with that one."
 # Spoken on the first run, and whenever someone asks "What can you do?".
 WELCOME = (
-    "Hello, I'm Lumen. To talk to me, say hey Jarvis and then your question, or press Enter first.",
+    "Hello, I'm Lumen. To talk to me, say hey Lumen and then your question, or press Enter first.",
     "On the phone page, press the Talk button instead.",
     "Ask what's in front of you, or say read this, and I'll take one picture and tell you.",
     "I can find things, like: where is my phone?",
-    "I can remember notes and remind you: say remember that, or remind me to.",
+    "I can keep notes, timers and reminders: say remember that, set a timer, or remind me to.",
     "I don't keep your voice or your pictures.",
     "I make mistakes, so check medicine, money and traffic another way. I can't call for help in an emergency.",
     "To hear this again, ask: what can you do?",
@@ -61,9 +61,36 @@ warnings.filterwarnings("ignore", message="Specified provider 'CUDAExecutionProv
 _WAKE_RX = re.compile(r"^\W*(?:hey|hi|hay)\W+jarvis\b\W*", re.I)
 
 
+# "Hey Lumen" is found in the transcript. The recogniser spells it many ways ("Halo men", "Hey, lament", "Hey Lee Min"), so
+# this compares the letters without spaces: a "hey" or "ha" sound, then l, a vowel, m, a vowel and n.
+_HEY_LUMEN = re.compile(
+    r"h[ae][iy]+l[aeiouyw]{1,3}(?:m(?:ea|[aei])|n[ie])n|hal[aeiouyw]{1,3}m(?:ea|[ei])n|hello?lu+m[aei]n|(?:hey?|hi|ok|okay|a|aid)lu+m[ei]n(?!i?um|a|o)|heyl[ae]m[eo]nt?")
+_HALYMAN = re.compile(r"^\W*hal[aeiouyw]{1,3}\W?man\b\W*", re.I)  # but not "Halima needs", a real name
+_LUMEN = re.compile(r"^\W*lumen(?=\W*[,.!?]|\W*$|\s+stop\b)\W*", re.I)  # by its name alone, only as a form of address
+
+
+def after_hey_lumen(text: str) -> str | None:
+    """What was said after "hey Lumen", or None if Lumen wasn't being spoken to. It may follow another sentence."""
+    starts = [0, *(m.end() for m in re.finditer(r"[.?!]\s+", text))]
+    return next((said for i in starts if (said := _addressed(text[i:])) is not None), None)
+
+
+def _addressed(text: str) -> str | None:
+    if m := _LUMEN.match(text) or _HALYMAN.match(text):
+        return text[m.end() :]
+    letters = [(i, c) for i, c in enumerate(text.lower()) if c.isalpha()]
+    m = _HEY_LUMEN.match("".join(c for _, c in letters[:16]))
+    if not m:
+        return None
+    rest = text[letters[m.end() - 1][0] + 1 :]
+    return re.sub(r"^\w{0,2}\b\W*", "", rest) if rest[:1].isalpha() else rest.lstrip(" ,.!?-")
+
+
 def strip_wake(text: str) -> str:
     """Drop a leading wake phrase so the router sees only the command."""
-    return _WAKE_RX.sub("", text)
+    text = _WAKE_RX.sub("", text)
+    said = after_hey_lumen(text)
+    return text if said is None else said
 
 
 async def safe_sentences(
@@ -103,9 +130,31 @@ class Gate:
     def should_process(self, now: float) -> bool:
         return (not self._echo) and now <= self._armed_until
 
+    @property
+    def own_voice(self) -> bool:
+        """True if what was just heard began while Lumen was speaking."""
+        return self._echo
+
     def turn_started(self) -> None:
         self._armed_until = -1.0
         self._echo = False
+
+
+def battery_words(battery) -> str:
+    if battery is None:
+        return "This computer has no battery."
+    return f"The laptop's battery is at {round(battery.percent)} percent{' and plugged in' if battery.power_plugged else ''}."
+
+
+def adjusted(action: str, sound: dict) -> tuple[str, int, str]:
+    """Return (setting, new value, what to say) for "louder", "slower" and so on."""
+    key, step, low, high = ("volume", 20, 20, 100) if action in ("louder", "quieter") else ("speed", 15, 70, 145)
+    old = sound[key]
+    new = min(high, max(low, old + (step if action in ("louder", "faster") else -step)))
+    if new == old:
+        return key, old, {"louder": "That's as loud as I go. You can turn up the laptop's own volume.", "quieter": "That's as quiet as I go.",
+                          "faster": "That's as fast as I go.", "slower": "That's as slow as I go."}[action]
+    return key, new, {"louder": "Is this better?", "quieter": "Is this better?", "faster": "I'll speak faster.", "slower": "I'll speak more slowly."}[action]
 
 
 async def handle(text: str, deps) -> AsyncIterator[str]:
@@ -155,6 +204,19 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         for sentence in WELCOME:
             yield sentence
         return
+    if r.action == "cannot":
+        yield r.arg
+        return
+    if r.action == "repeat":
+        for sentence in deps.last_reply or ["I haven't said anything yet."]:
+            yield sentence
+        return
+    if r.action == "battery":
+        yield battery_words(psutil.sensors_battery())
+        return
+    if r.action in ("louder", "quieter", "faster", "slower"):
+        yield await deps.tune(*adjusted(r.action, deps.sound()))
+        return
     if r.action == "stop_looking":
         deps.camera.close()
         yield "The camera is off."
@@ -184,7 +246,7 @@ async def handle(text: str, deps) -> AsyncIterator[str]:
         async for sentence in steps:
             yield sentence
         return
-    if r.action in ("remember", "recall", "list_facts", "forget", "remind", "list_reminders"):
+    if r.action in ("remember", "recall", "list_facts", "forget", "remind", "list_reminders", "timer", "alarm", "time_left", "cancel", "read_list"):
         async for sentence in memory_turn(r.action, r.arg, text, deps, datetime.now()):
             yield sentence
         return
@@ -304,7 +366,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
             vad = Vad(vad_model_path(), threads=threads["vad"])
             stt = make_stt(cfg.language, MODELS, prof)
             wake = WakeWord(default_wakeword_path()) if cfg.wake_word else None
-            synth, tts_rate = piper_voice(MODELS, cfg.voice or prof["tts"], threads=threads["tts"])
+            synth, tts_rate = piper_voice(MODELS, cfg.voice or prof["tts"], threads=threads["tts"], speed=cfg.speed)
             memory = Memory(MEMORY_DB, stored_key())
             audio, pressed = LaptopAudio(), enter_pressed
             mobile = None
@@ -345,7 +407,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                     first_audio_ts = time.perf_counter() + getattr(audio, "latency", 0.0)
                 if desk:
                     await desk.state("speaking")
-                await audio.play(pcm, tts_rate)
+                await audio.play(pcm if cfg.volume == 100 else (pcm * (cfg.volume / 100)).astype(np.int16), tts_rate)
 
             mouth = Mouth(synth, play_and_mark)
 
@@ -368,6 +430,20 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
 
             await say_once("Ready.")
 
+            async def tune(key: str, value, words: str = "") -> str:
+                """Change a setting now and keep it for next time."""
+                nonlocal cfg, wake, tts_rate
+                if value != getattr(cfg, key):
+                    dashboard.change_setting(cfg, key, value)
+                    cfg = finder.cfg = replace(cfg, **{key: value})
+                    if key in ("voice", "speed"):
+                        mouth.synth, tts_rate = await asyncio.to_thread(piper_voice, MODELS, cfg.voice or prof["tts"], threads["tts"], cfg.speed)
+                    elif key == "wake_word":
+                        wake = await asyncio.to_thread(WakeWord, default_wakeword_path()) if value else None
+                    elif key == "end_silence_ms":
+                        endpointer.set_silence(value)
+                return words
+
             deps = SimpleNamespace(
                 brain=brain,
                 client=client,
@@ -383,6 +459,9 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                 paused=False,
                 last_route="chat",
                 last_route_ms=0.0,
+                last_reply=[],
+                tune=tune,
+                sound=lambda: {"volume": cfg.volume, "speed": cfg.speed},
             )
 
             gate = Gate()
@@ -435,8 +514,6 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                 t_stt = time.perf_counter()
                 text = strip_wake(await asyncio.to_thread(stt.transcribe, utt))
                 stt_ms = (time.perf_counter() - t_stt) * 1000
-                _debug_line(debug, f"user={text!r}")
-
                 if len(re.findall(r"\w", text)) < 2:
                     gate.arm(loop.time())  # only the wake phrase or a noise: keep waiting for the command
                     return
@@ -447,6 +524,7 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                 nonlocal first_audio_ts, barge_in_flag
                 first_audio_ts = None
                 barge_in_flag = False
+                _debug_line(debug, f"user={text!r}")
                 await show("You", text)
                 await state("thinking")
                 first_sentence_ms: float | None = None
@@ -474,6 +552,8 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                     pass
                 finally:
                     _debug_line(debug, f"assistant={' '.join(spoken_parts)!r}")
+                    if spoken_parts and deps.last_route != "repeat":
+                        deps.last_reply = spoken_parts
                     first_audio_ms = (
                         (first_audio_ts - speech_end) * 1000 if first_audio_ts is not None else None
                     )
@@ -514,11 +594,12 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                     for rid, _, what in memory.due(datetime.now()):
                         if turn_task is not None and not turn_task.done():
                             break  # never talk over a conversation; try again shortly
-                        turn_task = asyncio.create_task(say_once(f"Reminder: {to_user(what)}."))
+                        turn_task = asyncio.create_task(say_once(*announce(what, datetime.now())))
                         await asyncio.wait({turn_task})
                         if not turn_task.cancelled() and turn_task.exception() is None:
                             memory.done(rid)
-                    await asyncio.sleep(5)
+                    coming = [(due - datetime.now()).total_seconds() for _, due, _ in memory.reminders()[:1]]
+                    await asyncio.sleep(min([5.0, *(max(0.2, s) for s in coming)]))  # a timer should end on time
 
             def buttons() -> dict:
                 """Everything the dashboard can ask for. Each returns a problem to show, or None."""
@@ -571,17 +652,12 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                     brain.clear_history()
 
                 async def change(m) -> None:
-                    nonlocal cfg, wake, tts_rate
                     key, value = m["key"], m["value"]
-                    dashboard.change_setting(cfg, key, value)
-                    cfg = finder.cfg = replace(cfg, **{key: value})
-                    if key == "voice":
-                        mouth.synth, tts_rate = await asyncio.to_thread(piper_voice, MODELS, value, threads["tts"])
+                    if key not in dashboard.SETTINGS:
+                        raise ValueError(key)
+                    await tune(key, value)
+                    if key in ("voice", "volume", "speed"):
                         await begin(say_once("This is how I sound now."))
-                    elif key == "wake_word":
-                        wake = await asyncio.to_thread(WakeWord, default_wakeword_path()) if value else None
-                    elif key == "end_silence_ms":
-                        endpointer.set_silence(value)
 
                 async def pair_phone(_) -> str | None:
                     if not address:
@@ -643,6 +719,13 @@ async def run_loop(debug: bool = False, phone: bool = False, pair: bool = False,
                 # The user stopped talking before the end-of-speech silence, which counts as latency.
                 speech_end = time.perf_counter() - endpointer.end_silence_s
                 if not gate.should_process(loop.time()):
+                    if cfg.hey_lumen and not deps.paused and not gate.own_voice:
+                        t_stt = time.perf_counter()
+                        said = after_hey_lumen(await asyncio.to_thread(stt.transcribe, utt))  # anything else is dropped here, unlogged
+                        if said is not None and len(re.findall(r"\w", said)) < 2:
+                            gate.arm(loop.time())
+                        elif said is not None:
+                            await begin(answer(said, speech_end, (time.perf_counter() - t_stt) * 1000))
                     continue
                 await begin(process_utterance(utt, speech_end))
         finally:

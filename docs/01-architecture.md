@@ -116,7 +116,7 @@ Guide mode is the exception. It's a continuous "tell me when you see my keys" mo
 
 ### Fast paths first
 
-Before calling the LLM, `router.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause and resume listening, time, date and "what can you do?". (Volume, "repeat that" and battery level are possible additions, not built.) Matching takes well under 1 ms and never touches the GPU. Keep this table short. It exists to skip the LLM for the most common commands, not to replace it.
+Before calling the LLM, `router.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause and resume listening, time, date, timers, alarms, lists, repeating, loudness, speed, battery, "what can you do?", emergencies, and the things Lumen can't do. (Volume, "repeat that" and battery level are possible additions, not built.) Matching takes well under 1 ms and never touches the GPU. Keep this table short. It exists to skip the LLM for the most common commands, not to replace it.
 
 ### Router, not native tool calling
 
@@ -133,6 +133,8 @@ The model never calls these itself. The router picks one from the user's own wor
 | `remember(text)` / `recall(query)` | Writes or searches memory | milliseconds |
 | `set_reminder(when, text)` / `list_reminders()` | Reminder rows in SQLite, checked by a 30 s timer | milliseconds |
 | `forget(query)` | Deletes matching memory (asks for confirmation) | milliseconds |
+| `timer`, `alarm`, `time_left`, `cancel` | Kept as reminders with a fixed wording, such as "5 minute timer" | milliseconds |
+| `cannot` | A fixed, honest answer for what Lumen can't do | none |
 
 `find_object` answers without the VLM whenever it can. The VLM is only used for open-vocabulary objects that are neither in the detector's classes nor taught (see docs/04).
 
@@ -277,6 +279,9 @@ language = "en"               # "en" uses Moonshine; other codes use Whisper bas
 wake_word = true              # false = push-to-talk only
 end_silence_ms = 300          # silence before an utterance ends
 voice = ""                     # "" = the profile's voice; or a Piper voice, "name" or "name:speaker"
+hey_lumen = true              # also wake to "hey Lumen", found by transcribing nearby speech in memory
+volume = 100                  # percent
+speed = 100                   # percent of the voice's normal speed
 voice_interrupt = false       # true = talking over Lumen stops it (headphones only)
 direction_style = "clock"     # "clock" | "words"
 camera_fov = 70               # how wide the camera sees, in degrees

@@ -8,7 +8,7 @@ from typing import AsyncIterator
 
 import numpy as np
 
-from lumen.when import parse_when, say_when
+from lumen.when import parse_length, parse_when, say_length, say_when
 
 # The whole reply has to be a yes: "yes, but the code is 4513" isn't one.
 _YES = re.compile(
@@ -156,6 +156,23 @@ class Memory:
         self._db.execute("DELETE FROM objects WHERE name = ?", (name.lower(),))
 
 
+_TIMER = re.compile(r"^\d+ (?:hour|minute|second)\b.*\btimer\b", re.I)
+
+
+def kind(text: str) -> str:
+    """Timers and alarms are kept as reminders with a fixed wording."""
+    return "alarm" if text == "alarm" else "timer" if _TIMER.match(text) else "reminder"
+
+
+def announce(text: str, now: datetime) -> list[str]:
+    """What to say when it's time. A timer or an alarm is said twice, because nobody may be paying attention."""
+    if kind(text) == "timer":
+        return [f"Your {text} is done."] * 2
+    if kind(text) == "alarm":
+        return [f"This is your alarm. It's {say_when(now, now).removeprefix('today at ')}."] * 2
+    return [f"Reminder: {to_user(text)}."]
+
+
 async def _say(*sentences: str) -> AsyncIterator[str]:
     for s in sentences:
         yield s
@@ -247,6 +264,89 @@ async def turn(action: str, arg: str, text: str, deps, now: datetime) -> AsyncIt
         _confirm(deps, forget, "Okay, I'll keep it.")
         yield f"The note is: {to_user(found[1])}."
         yield "Shall I forget it?"
+
+    elif action == "timer":
+
+        def start(said: str):
+            length = parse_length(said)
+            if length is None:
+                return None
+            label = re.search(r"\btimer\s+(?:called|named|to|for(?=\s+(?:the|my)\b))\s+(.+?)(?:\s+(?:for|of|in)\s+(?:\d|an?\b|half).*)?\W*$", text, re.I)
+            name = re.sub(r"(hour|minute|second)s\b", r"\1", say_length(length)) + " timer" + (f" for {label[1]}" if label else "")
+            mem.add_reminder((now if said is text else datetime.now()) + length, name)
+            return f"Okay, {say_length(length)}, starting now."
+
+        started = start(text)
+        if started is None:
+            deps.pending = lambda reply: _say(done) if (done := start(reply)) else None
+            yield "For how long?"
+        else:
+            yield started
+
+    elif action == "alarm":
+        early = "wake" in text.lower() and not re.search(r"\b(?:[ap]\.?\s?m|noon|midday|afternoon|evening|tonight|night|in\s+\w+\s+(?:minute|hour)s?)\b", text, re.I)
+
+        def ring(said: str):
+            due, _ = parse_when(said + (" in the morning" if early else ""), now)
+            if due is None or due <= now:
+                return None
+            mem.add_reminder(due, "alarm")
+            return [f"Okay, your alarm is set for {say_when(due, now)}.", "Keep me open until then, or I can't ring."]
+
+        rung = ring(text)
+        if rung is None:
+            deps.pending = lambda reply: _say(*done) if (done := ring(reply if re.match(r"\W*(?:in|at|for)\b", reply, re.I) else f"at {reply}")) else None
+            yield "What time should I set it for?"
+        for s in rung or []:
+            yield s
+
+    elif action == "time_left":
+        running = [(due, t) for _, due, t in mem.reminders() if kind(t) == "timer" and due > now]
+        if not running:
+            yield "There's no timer running."
+        for due, t in running[:5]:
+            yield f"{sentence(say_length(due - now))} left on your {t}."
+
+    elif action == "cancel":
+        which = re.search(r"\b(timer|alarm|reminder)(s?)\b", text, re.I)
+        what = which[1].lower()
+        found = [r for r in mem.reminders() if kind(r[2]) == what]
+        words = set(re.findall(r"\w+", text[which.end() :].lower())) - _COMMON
+        named = [r for r in found if words & set(re.findall(r"\w+", r[2].lower()))]
+        if words and named:
+            found = named
+
+        def drop(rows) -> str:
+            for rid, _, _ in rows:
+                mem.done(rid)
+            return f"Okay, I've cancelled your {to_user(rows[0][2]) if what != 'reminder' else 'reminder to ' + to_user(rows[0][2])}." if len(rows) == 1 else f"Okay, I've cancelled all {len(rows)}."
+
+        if not found:
+            yield f"You have no {what}s."
+        elif len(found) == 1 and not (words and not named):
+            yield drop(found)
+        elif words and not named:
+            yield f"I don't have a {what} like that."
+        else:
+
+            def choose(reply: str):
+                heard = set(re.findall(r"\w+", reply.lower()))
+                if heard & {"none", "no", "nothing"}:
+                    return _say("Okay, I'll keep them.")
+                if heard & {"all", "both", "everything", "every"}:
+                    return _say(drop(found))
+                one = [r for r in found if (heard - _COMMON) & set(re.findall(r"\w+", r[2].lower()))]
+                return _say(drop(one[:1])) if one else None
+
+            deps.pending = choose
+            yield f"You have {len(found)}: {', '.join(to_user(r[2]) for r in found[:5])}."
+            yield "Which one should I cancel, or all of them?"
+
+    elif action == "read_list":
+        name = arg or "list"
+        start = f"on my {name}: "
+        items = [t[len(start) :] for t in mem.facts() if t.lower().startswith(start)]
+        yield f"On your {name}: {', '.join(items)}." if items else f"There's nothing on your {name}."
 
     elif action == "remind":
         due, what = parse_when(text, now)

@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
-from lumen.when import parse_when, say_when
+from lumen.when import parse_length, parse_when, say_length, say_when
 
 NOW = datetime(2026, 12, 24, 15, 0)  # a Thursday, 3 PM
 
@@ -41,3 +41,15 @@ def test_say_when():
     assert say_when(datetime(2026, 12, 24, 17, 0), NOW) == "today at 5 PM"
     assert say_when(datetime(2026, 12, 25, 9, 5), NOW) == "tomorrow at 9:05 AM"
     assert say_when(datetime(2026, 12, 28, 19, 0), NOW) == "on Monday at 7 PM"
+
+
+@pytest.mark.parametrize("said,seconds,back", [
+    ("Keep a timer of 60 seconds.", 60, "1 minute"), ("a ten-minute timer", 600, "10 minutes"), ("half an hour", 1800, "30 minutes"),
+    ("an hour and ten minutes", 4200, "1 hour 10 minutes"), ("a minute and a half", 90, "1 minute 30 seconds"), ("2 hours and a half", 9000, "2 hours 30 minutes"),
+])
+def test_lengths_of_time(said, seconds, back):
+    assert parse_length(said) == timedelta(seconds=seconds) and say_length(parse_length(said)) == back
+
+
+def test_no_length_is_not_zero():
+    assert parse_length("Set a timer.") is None

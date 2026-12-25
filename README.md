@@ -6,13 +6,13 @@ Lumen is a working name. Rename it whenever you like.
 
 Status on 25 December 2026: Phases 0 to 6 are built, and most of Phase 7 (accessibility and battery), including a window that needs no terminal. Talking, camera questions, the window and the phone page have been used for real on one laptop and one Android phone, by one person. Finding, teaching and memory pass their automated tests but haven't had daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
 
-Still to come: a "hey Lumen" wake word, better recognition of taught objects, battery measurements, checks with screen readers, and a study with people it's meant for.
+Still to come: better recognition of taught objects, checks with screen readers, and a study with people it's meant for. Battery use wasn't measured, because the reference laptop's battery is too worn to give a fair number.
 
 ## What it does
 
 | Say | What happens |
 |---|---|
-| "Hey Jarvis", or press Enter | Lumen listens. It replies out loud, and Enter or the wake word interrupts it. |
+| "Hey Lumen, ..." or press the lamp | Lumen listens and replies out loud. "Hey Jarvis" works too, and also interrupts a reply. |
 | "What's in front of me?", "Is the door open?" | Takes one picture and describes it |
 | "Read this for me" | Reads printed text aloud |
 | "Where is the remote?", "Guide me to the chair" | Finds it and says where, or keeps looking and updates the direction |
@@ -20,9 +20,15 @@ Still to come: a "hey Lumen" wake word, better recognition of taught objects, ba
 | "Remember that my locker code is 4512" | Reads it back and saves it if you say yes |
 | "What's my locker code?", "What do you remember?" | Repeats your notes in your own words |
 | "Remind me to call Ali at five" | Speaks up at that time, while Lumen is running |
+| "Set a timer for five minutes", "How much time is left?" | Counts down and says when it's done |
+| "Wake me up at six thirty", "Cancel my alarm" | Alarms, also only while Lumen is running |
+| "Add milk to my shopping list", "What's on my shopping list?" | Simple lists, kept as notes |
+| "Repeat that", "Louder", "Speak more slowly", "How much battery is left?" | Small things that save reaching for the laptop |
 | "Forget that", "Forget everything" | Deletes notes, after checking with you |
 | "What can you do?" | A short spoken introduction. It also plays the first time Lumen starts. |
 | "What time is it?", "Pause listening", "Stop looking" | Instant commands, no AI involved |
+
+If you ask for something it can't do, such as playing music, calling someone or checking the weather, it says so. It also can't call for help: "Call an ambulance" gets the emergency number, at once.
 
 It never says something is safe. Asked "Can I cross?", it says it can't tell, then describes what it sees.
 
@@ -96,14 +102,14 @@ If something seems slow, `uv run python -m lumen.bench` measures every part.
 
 Double-click the **Lumen** icon that setup put on your desktop. No terminal is needed. Lumen opens in its own window and starts Ollama if it isn't running. The first time, it introduces itself.
 
-Press the lamp or say "hey Jarvis", then speak. The lamp fills with light while Lumen talks. Press it again, or press Stop talking, to interrupt.
+Press the lamp or say "hey Lumen", then speak. You can say it all in one breath: "Hey Lumen, what time is it?" The lamp fills with light while Lumen talks. Press it again, or press Stop talking, to interrupt.
 
 | Page | What you can do there |
 |---|---|
 | Conversation | Read what was said, type instead of speaking, and see the last picture with the thing Lumen found outlined |
 | Memory | Add and delete notes, reminders and the things you've taught it |
 | Phone | Connect your phone and pair it with a code, step by step |
-| Settings | Voice, wake word, how long Lumen waits, how it gives directions |
+| Settings | Voice, loudness and speed, wake words, how long Lumen waits, how it gives directions |
 | Health | Whether the language model is running, how fast answers are, memory and battery |
 
 Closing the window closes Lumen, unless your phone is connected. To keep it listening, minimise the window. Reminders are only spoken while Lumen is open.
@@ -116,7 +122,7 @@ uv run python -m lumen --app
 
 ### In a terminal
 
-For development, Lumen also runs without a window. Say "hey Jarvis" or press Enter to talk, and Ctrl+C to quit. Add `--debug` to log what was said.
+For development, Lumen also runs without a window. Say "hey Lumen" or press Enter to talk, and Ctrl+C to quit. Add `--debug` to log what was said.
 
 ```bash
 uv run python -m lumen

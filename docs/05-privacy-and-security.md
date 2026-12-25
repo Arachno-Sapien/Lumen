@@ -9,7 +9,7 @@ What is enforced in the code today, and what is still design:
 | Audio stays in RAM, no transcripts in normal logs, Ollama on localhost only | built |
 | Hugging Face offline flags set at startup | built |
 | No outside contact while loading and running every model | tested on 25 December 2026, after fixing a real leak: see [Usage reports from libraries](#usage-reports-from-libraries) |
-| Full session with Wi-Fi off | not done yet, last Phase 1 checks |
+| Full session with Wi-Fi off | the author reports that it works, 25 December 2026. Not logged, so repeat it with a log for the paper. |
 | API provider off by default, `https` required, key only from an environment variable, images refused unless allowed, local fallback | built |
 | Page shows when an online model answers | built |
 | Spoken confirmation before the first cloud use | planned |
@@ -41,6 +41,7 @@ What is enforced in the code today, and what is still design:
 | Mic audio | RAM ring buffer (480 ms) and the current utterance | Gone after transcription | Never written to disk |
 | Camera frames | RAM, one at a time | Gone after the tool call | Never written to disk (except teach-mode opt-in) |
 | Transcripts | RAM, the last 6 turns of history. With the page open, also the last 40 lines in the browser tab. | Until the session ends or newer turns push them out. The page's copy goes when the tab closes. | Not logged unless debug mode is on. Sent only to the paired page, over Tailscale's encryption. |
+| Speech near the laptop that wasn't meant for Lumen | RAM, one utterance (at most 15 s) | Transcribed to look for "hey Lumen", then dropped. It never reaches the language model, the window or any log, debug mode included. | Turn off "Wake up to hey Lumen" in Settings and nearby speech isn't transcribed at all. |
 | Facts and reminders | `data/memory.db` | Until the user says "forget" | Encryption at rest (below) |
 | Taught object vectors | `data/memory.db` | Until "forget my keys" | Encryption at rest. Treat them as personal data: images can be partly reconstructed from feature vectors ([docs/10](10-references.md), refs 29 and 30). |
 | Teach-mode crops (opt-in only) | `data/objects/<name>/` | Until stage B training, then deleted, or until "forget" | Same folder protection as the DB |

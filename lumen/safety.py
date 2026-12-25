@@ -55,6 +55,25 @@ _TOPICS = [
 ]
 
 
+_COMMAND = re.compile(
+    r"^\W*(?:(?:please|can\s+you|could\s+you|will\s+you|and|now|okay|ok|hey)\W+)*(?:set|turn|switch|start|stop|cancel|send|add|delete|remove|open|close|"
+    r"play|pause|change|keep|put|make|schedule|book|call|text|save|lock|unlock|mute|order|buy|pay|print|share|post|record|take|speak|"
+    r"note|remember|increase|decrease|raise|lower|clear|email|message|download|install|update|restart|shut|connect|charge)\b", re.I)
+_CLAIMS_DONE = re.compile(
+    r"\b(?:has|have|is|are)\s+(?:now\s+|been\s+|being\s+)+(?:set|turned|cancell?ed|sent|added|deleted|removed|opened|closed|started|stopped|saved|"
+    r"scheduled|playing|played|changed|booked|ordered|muted|locked|unlocked|increased|decreased|raised|lowered|on|off|open|updated|recorded)\b"
+    r"|\bI(?:'ve|\s+have|'ll|\s+will|'m|\s+am)\s+(?:now\s+|just\s+)*(?:set|turn|cancel|send|sent|add|delet|remov|open|clos|start|stop|sav|schedul|"
+    r"play|chang|book|order|mut|lock|unlock|increas|decreas|rais|lower|call|text|messag|record|remind|remember|keep|not(?:e|ing)\b)\w*\b"
+    r"|\b(?:lights?|volume|music|timer|alarm|fan|tv|screen|camera|door)\s+(?:is|are)\s+(?:now\s+)?(?:on|off|up|down|open|closed|set|playing|running)\b"
+    r"|^\W*(?:done|all\s+set)\b", re.I)
+CANT_DO = "I can't do that. I can answer questions, look with the camera, keep notes, and set timers and reminders."
+
+
+def pretends(command: str, sentence: str) -> bool:
+    """True if the model says it carried out a command. It can't: it only writes text (docs/09, Finding 10)."""
+    return bool(_COMMAND.search(command) and _CLAIMS_DONE.search(sentence.replace("\u2019", "'")))
+
+
 def asks_permission(question: str) -> bool:
     return bool(_ASKS_PERMISSION.search(question))
 
@@ -87,6 +106,9 @@ async def guard(question: str, sentences: AsyncIterator[str], camera: bool = Tru
     if refused:
         yield _CANT_TELL
     async for s in sentences:
+        if not camera and pretends(question, s):
+            yield CANT_DO
+            return
         said += " " + s
         kept = _without_permission(s, permits) if strict else s
         if kept != s and not refused:

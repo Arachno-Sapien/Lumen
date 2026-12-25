@@ -45,9 +45,12 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SETTINGS: dict[str, Callable[[object], bool]] = {
     "voice": lambda v: v in {name for _, name in VOICES},
     "wake_word": lambda v: isinstance(v, bool),
+    "hey_lumen": lambda v: isinstance(v, bool),
     "voice_interrupt": lambda v: isinstance(v, bool),
     "direction_style": lambda v: v in ("clock", "words"),
     "end_silence_ms": lambda v: type(v) is int and 200 <= v <= 2000,
+    "volume": lambda v: type(v) is int and 10 <= v <= 100,
+    "speed": lambda v: type(v) is int and 60 <= v <= 160,
     "camera_fov": lambda v: type(v) is int and 40 <= v <= 140,
 }
 
@@ -204,6 +207,9 @@ class Desk:
     async def _handle(self, message: dict) -> None:
         if message.get("do") == "quit":  # works at any time, also while Lumen is still starting
             self.quit.set()
+            return
+        if not self.do:
+            await self.send("problem", text="Lumen is still starting. Try again in a moment.")
             return
         action = self.do.get(str(message.get("do")))
         if action is None:

@@ -8,13 +8,13 @@ Each phase ends with something that runs and can be demoed. Don't start a phase 
 
 | Phase | Tested automatically | Still open |
 |---|---|---|
-| 1 Voice | yes, plus 49 live turns, of which 7 with Ollama stopped | 30 turns, Wi-Fi off, word error rate for more speakers |
+| 1 Voice | yes, plus 56 live turns, of which 7 with Ollama stopped. Works with Wi-Fi off, reported by the author. | a logged session with Wi-Fi off, word error rate for more speakers |
 | 2 Eyes | stock and generated images: first sentence 0.9 to 1.6 s, trick text not obeyed, dark and blurry pictures refused. Six live webcam questions: 1.2 to 3.9 s. | 50 or more own photos marked for accuracy, camera light off after 60 s |
 | 3 Phone | full run in a desktop browser with synthetic voice and picture. One Android phone over Tailscale, 10 live turns: chat 1.1 to 2.0 s, first camera question 3.4 and 3.7 s, the next one 1.9 s (limit 4 s). | an iPhone, TalkBack and VoiceOver, latency over 30 turns |
 | 4 Finding | 84 ms detection, 11 of 13 fallback searches right, one live search (4.0 s) | directions checked by a person in 10 or more scenes, field of view set for each camera, guide mode for 10 minutes |
 | 5 Teaching | 29 to 31 of 50 drawn objects found, 3 of 50 false alarms: **misses the target** | real objects, retuned thresholds |
 | 6 Memory | saving, recall, forgetting, reminders and encryption | a fact recalled days later, reminders in daily use |
-| 7 Accessibility and battery | spoken introduction, battery mode, conversation in text, 30 risky questions with the real model, dashboard driven through a full session with the real models and used live once (five turns), text contrast of at least 6.7 to 1 | battery drain, the dashboard and phone page with Narrator, TalkBack and VoiceOver, own wake word, study with at least three people |
+| 7 Accessibility and battery | spoken introduction, battery mode, conversation in text, 30 risky questions with the real model, dashboard driven through a full session with the real models and used live once (five turns), "hey Lumen" noticed 66 of 72 times with no false alarm in 130 other sentences, text contrast of at least 6.7 to 1 | the dashboard and phone page with Narrator, TalkBack and VoiceOver, "hey Lumen" with real voices, study with at least three people. Battery drain needs another laptop. |
 
 ## Phases
 
@@ -47,7 +47,7 @@ Where it stands on 24 December 2026:
 | Idle CPU | 5% | passes: 0.32% |
 | Word error rate on 50 real recordings | about 10% | borderline pass: 9.5% (raw 11.0%), 95% interval 4 to 16%, one speaker |
 | Right action from those recordings | none set | 47 of 50 |
-| Wi-Fi off session | works | pending |
+| Wi-Fi off session | works | works, reported by the author on 25 December 2026, not logged |
 
 ### Phase 2: eyes on the laptop
 

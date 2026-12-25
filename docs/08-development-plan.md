@@ -85,7 +85,7 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 - Evidence: idle listening with both running in real time cost 0.33% of total CPU, far under the 5% limit. VAD alone was 0.04%.
 - Silero v6 is taken from the copy bundled inside `faster-whisper`, which is kept anyway for the multilingual fallback, so it needs no extra download.
 - `uv` resolved openWakeWord to version 0.4.0 (old API). Phase 1 checks why the newer release isn't picked and pins whichever works on Windows with ONNX.
-- The "hey jarvis" model is a stand-in. Training a "hey Lumen" model with openWakeWord's notebook happens in Phase 7. The bundled models are CC BY-NC-SA, which is fine for coursework only.
+- The "hey jarvis" model was a stand-in. "Hey Lumen" now works without a model of its own (D21). The bundled models are CC BY-NC-SA, which is fine for coursework only.
 
 ### D6. The object detector is RF-DETR Nano on the Intel iGPU through OpenVINO
 
@@ -191,6 +191,19 @@ Lumen needed a terminal to start, pair a phone, change most settings and see why
 - Lumen starts Ollama when it isn't running. On the day this was decided, the Ollama app had closed its own server during a failed update, and nothing on screen said so.
 - Closing the window closes Lumen. A program that keeps a microphone open without anything on screen would be the wrong default here.
 - Left out: an icon next to the clock, starting with Windows, and an installer. Add them if people ask.
+
+### D21. "Hey Lumen" is found in the transcript, not by a trained detector (25 December 2026)
+
+The plan was to train a detector, which takes several GB of audio and hours of GPU time. Instead, when someone speaks nearby, Lumen transcribes the finished utterance with Moonshine, which is already loaded, and checks whether a sentence starts with "hey Lumen". Anything else is dropped.
+
+- For: nothing to download or train, no non-commercial model, and the first word of the question can't be cut off, because the whole sentence is there.
+- Against: speech that isn't meant for Lumen is turned into text for a moment (docs/05), it costs about 1.8% of the processor while people talk nonstop, and it can't interrupt Lumen while it speaks. "Hey Jarvis", the lamp and Enter still do that.
+- Measured with eight synthetic voices: 66 of 72 noticed. No false alarm in 80 similar-sounding sentences or in 50 real recordings. One group of voices and sentences was kept apart while writing the rule: 39 of 40 on its first run, with one false alarm, the name Halima, which was then excluded.
+- Revisit if real voices do worse, or if transcribing nearby speech bothers people.
+
+### D22. Lumen says what it can't do (25 December 2026)
+
+See docs/09, Finding 10. Known requests it can't fulfil get a fixed answer from a rule. For the rest, the system prompt says what the model can't do, and a filter replaces any reply to a command that claims it was done. Emergencies and "nearest hospital" never reach the model.
 
 ## 3. Budgets rebuilt from measurements
 
@@ -314,11 +327,11 @@ State on 25 December 2026:
 | Adjustable end-of-speech silence | built (`end_silence_ms`) |
 | Spoken introduction on the first run, and on "What can you do?" | built |
 | Battery mode | built, except for the wake word rule |
-| Battery drain | tool built, not measured: it needs the laptop unplugged for about two hours |
+| Battery drain | tool built, not measured. The reference laptop's battery is worn, so its numbers wouldn't mean much. |
 | Safety questions | built, 30 with the real model |
 | Dashboard, so that no terminal is needed | built (D20) |
 | Page accessibility | structure, contrast and text conversation done. A person still has to try it with TalkBack and VoiceOver. |
-| "Hey Lumen" wake word | not started. openWakeWord's training needs several GB of downloaded audio and hours of GPU time. |
+| "Hey Lumen" wake word | built without training (D21), not yet tried with real voices |
 | Natural voice option (Kokoro) | not started, optional |
 | Usability session | not started, needs at least three people and your college's approval |
 

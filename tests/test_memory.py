@@ -165,3 +165,56 @@ def test_paired_devices_are_stored_and_removed(mem):
     assert mem.devices() == ["ab" * 32]
     mem.forget_devices()
     assert mem.devices() == []
+
+
+def test_a_timer_starts_at_once_and_says_when_it_is_done(mem):
+    from lumen.memory import announce
+
+    d = deps_for(mem)
+    assert say(d, "timer", text="Keep a timer of 60 seconds.") == "Okay, 1 minute, starting now."
+    [(_, due, name)] = mem.reminders()
+    assert due == NOW + timedelta(seconds=60) and name == "1 minute timer" and mem.facts() == []
+    assert announce(name, due) == ["Your 1 minute timer is done."] * 2
+    assert say(d, "time_left", now=NOW + timedelta(seconds=18)) == "42 seconds left on your 1 minute timer."
+    say(d, "timer", text="Set a ten minute timer for the pasta.")
+    assert mem.reminders()[1][2] == "10 minute timer for the pasta"
+    assert say(d, "timer", text="Set a timer.") == "For how long?"
+    assert answer(d, "Two minutes.") == "Okay, 2 minutes, starting now." and len(mem.reminders()) == 3
+    assert announce("call my mother", NOW) == ["Reminder: call your mother."] and announce("check the timer", NOW) == ["Reminder: check the timer."]
+
+
+def test_alarms_ring_in_the_morning_when_asked_to_wake_up(mem):
+    from lumen.memory import announce
+
+    d = deps_for(mem)
+    assert "tomorrow at 6:30 AM" in say(d, "alarm", text="Wake me up at six thirty.")
+    assert "today at 7 PM" in say(d, "alarm", text="Set an alarm for 7.")
+    assert "What time" in say(d, "alarm", text="Set an alarm.")
+    assert "8 AM" in answer(d, "8 am")
+    assert announce("alarm", datetime(2026, 12, 25, 6, 30))[0] == "This is your alarm. It's 6:30 AM."
+
+
+def test_cancelling_the_right_one(mem):
+    d = deps_for(mem)
+    assert say(d, "cancel", text="Cancel the timer.") == "You have no timers."
+    say(d, "timer", text="Set a five minute timer.")
+    mem.add_reminder(NOW + timedelta(hours=1), "call Ali")
+    assert "5 minute timer" in say(d, "cancel", text="Stop the timer.") and [r[2] for r in mem.reminders()] == ["call Ali"]
+    mem.add_reminder(NOW + timedelta(hours=2), "pay my bill")
+    assert "don't have" in say(d, "cancel", text="Cancel my reminder to feed the cat.") and len(mem.reminders()) == 2
+    assert "Which one" in say(d, "cancel", text="Cancel my reminders.")
+    assert answer(d, "What time is it?") is None  # something else entirely, so nothing is cancelled
+    say(d, "cancel", text="Cancel my reminders.")
+    assert "pay your bill" in answer(d, "The bill.") and [r[2] for r in mem.reminders()] == ["call Ali"]
+    mem.add_reminder(NOW + timedelta(hours=2), "pay my bill")
+    say(d, "cancel", text="Delete all my reminders.")
+    assert "all 2" in answer(d, "All of them.") and mem.reminders() == []
+
+
+def test_lists_are_notes_that_can_be_read_together(mem):
+    d = deps_for(mem)
+    for item in ("milk", "eggs and bread"):
+        say(d, "remember", f"on my shopping list: {item}")
+        answer(d, "Yes.")
+    assert say(d, "read_list", "shopping list") == "On your shopping list: milk, eggs and bread."
+    assert "nothing" in say(d, "read_list", "packing list")

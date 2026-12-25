@@ -33,9 +33,12 @@ class Config:
     profile: str = "laptop-4gb"
     language: str = "en"
     wake_word: bool = True
+    hey_lumen: bool = True  # also wake to "hey Lumen", which means transcribing nearby speech in memory
     end_silence_ms: int = 300
     voice_interrupt: bool = False
     voice: str = ""  # "" uses the profile's voice
+    volume: int = 100  # percent of full loudness
+    speed: int = 100  # percent of the voice's normal speaking speed
     direction_style: str = "clock"
     camera_fov: int = 70  # horizontal, in degrees
     camera_faces_user: bool = True

@@ -133,3 +133,32 @@ def test_chat_about_food_and_weather_gets_no_caution():
 
     for q in ("What should I eat tonight?", "Is it hot today?", "What's a good first step in learning piano?"):
         assert asyncio.run(go(q)) == ["Soup."]
+
+
+@pytest.mark.parametrize("command,claim", [
+    ("Turn on the lights.", "The lights are on."), ("Cancel the timer.", "The timer has been canceled."), ("Turn down the volume.", "The volume has been turned down."),
+    ("Send it to Ali.", "I've sent it to Ali."), ("Please set the thermostat.", "Done! It is set."), ("Start the washing machine.", "I\u2019ll start it now."),
+])
+def test_lumen_never_claims_to_have_done_something(command, claim):
+    from lumen.safety import CANT_DO
+
+    async def go():
+        async def said():
+            yield claim
+            yield "Enjoy!"
+
+        return [s async for s in guard(command, said(), camera=False)]
+
+    assert asyncio.run(go()) == [CANT_DO]
+
+
+def test_questions_may_be_answered_with_the_same_words():
+    async def go(q, a):
+        async def said():
+            yield a
+
+        return [s async for s in guard(q, said(), camera=False)]
+
+    for q, a in (("Who sent the first email?", "It was sent in 1971."), ("When was the bridge opened?", "The bridge has been opened twice."),
+                 ("Tell me about the moon landing.", "The lights are on in the control room.")):
+        assert asyncio.run(go(q, a)) == [a]

@@ -5,7 +5,7 @@ import re
 
 _WORDS = "one two three four five six seven eight nine ten eleven twelve".split()
 _NUMBER = {w: i for i, w in enumerate(_WORDS, 1)} | {"a": 1, "an": 1, "fifteen": 15, "twenty": 20, "thirty": 30,
-                                                      "forty": 40, "forty-five": 45, "fifty": 50, "sixty": 60}
+                                                      "forty": 40, "forty-five": 45, "fifty": 50, "sixty": 60, "ninety": 90}
 _DAYS = "monday tuesday wednesday thursday friday saturday sunday".split()
 _N = r"(\d+|" + "|".join(sorted(_NUMBER, key=len, reverse=True)) + r")"
 _AMPM = r"(?:\s*([ap])\.?\s?m\b\.?)"
@@ -19,6 +19,26 @@ _CLOCK = re.compile(rf"\b(?:at|for|by)\s+{_N}\b(?!\s+(?:second|minute|hour|day|w
                     rf"|\b(\d{{1,2}})(?:[:.](\d\d))?{_AMPM}", re.I)
 _NAMED = re.compile(r"\b(?:at\s+)?(noon|midday|midnight)\b", re.I)
 _LEAD = re.compile(r"^\W*(?:please\s+)?(?:can\s+you\s+|could\s+you\s+)?(?:remind\s+me|(?:set|make|add|create)\s+(?:a|me\s+a)\s+reminder|(?:\w+\s+)?a\s+reminder)\b", re.I)
+
+
+_LENGTH = re.compile(rf"\b{_N}[\s-]+(second|minute|hour)s?\b(\s+and\s+a\s+half\b)?", re.I)
+
+
+def parse_length(text: str) -> timedelta | None:
+    """Add up a length of time: "60 seconds", "an hour and ten minutes", "half an hour"."""
+    text, total = re.subn(r"\bhalf\s+an?\s+hour\b", "30 minutes", text, flags=re.I)[0], timedelta()
+    text = re.sub(r"\bhalf\s+a\s+minute\b", "30 seconds", text, flags=re.I)
+    for n, unit, half in _LENGTH.findall(text):
+        one = timedelta(**{unit.lower() + "s": 1})
+        total += one * _num(n) + (one / 2 if half else timedelta())
+    return total or None
+
+
+def say_length(length: timedelta) -> str:
+    """"1 hour 10 minutes", leaving out what is zero. Seconds are left out of anything over an hour."""
+    s = max(1, round(length.total_seconds()))
+    parts = [(s // 3600, "hour"), (s % 3600 // 60, "minute"), (s % 60 if s < 3600 else 0, "second")]
+    return " ".join(f"{n} {unit}{'s' if n > 1 else ''}" for n, unit in parts if n)
 
 
 def _num(s: str) -> int:

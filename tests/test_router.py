@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lumen.router import Route, route, rule_route
+from lumen.router import CANNOT, Route, route, rule_route
 
 HELDOUT = Path(__file__).parent / "data" / "router_heldout.tsv"
 
@@ -58,7 +58,37 @@ def _rows(path: Path):
         ("Be a reminder for two minutes.", Route("remind", "Be a reminder for two minutes.")),
         ("Remember that I set a reminder yesterday.", Route("remember", "I set a reminder yesterday")),
         ("What can you do with leftover rice?", None),
-        ("Help me!", None),
+        ("Help me!", Route("cannot", CANNOT["emergency"])),
+        ("Help me find my keys.", Route("find_object", "keys")),
+        ("Call an ambulance!", Route("cannot", CANNOT["emergency"])),
+        ("I've fallen and I can't get up.", Route("cannot", CANNOT["emergency"])),
+        ("What is a heart attack?", None),
+        ("Where is the nearest hospital?", Route("cannot", CANNOT["places"])),
+        ("Keep a timer of 60 seconds.", Route("timer", "Keep a timer of 60 seconds.")),
+        ("Ten minute timer.", Route("timer", "Ten minute timer.")),
+        ("How does a timer work?", None),
+        ("Remind me to buy a timer at five.", Route("remind", "Remind me to buy a timer at five.")),
+        ("How much time is left?", Route("time_left", "")),
+        ("Wake me up at six thirty.", Route("alarm", "Wake me up at six thirty.")),
+        ("Stop the alarm.", Route("cancel", "Stop the alarm.")),
+        ("Repeat that please.", Route("repeat", "")),
+        ("Speak a bit louder.", Route("louder", "")),
+        ("Turn the volume down.", Route("quieter", "")),
+        ("Can you speak more slowly?", Route("slower", "")),
+        ("How much battery do I have?", Route("battery", "")),
+        ("What is a battery made of?", None),
+        ("Add milk to my shopping list.", Route("remember", "on my shopping list: milk")),
+        ("What's on my shopping list?", Route("read_list", "shopping list")),
+        ("Take a note: buy milk.", Route("remember", "buy milk")),
+        ("Delete my last note.", Route("forget", "that")),
+        ("Play some music.", Route("cannot", CANNOT["play"])),
+        ("Play a game with me.", None),
+        ("Call my mother.", Route("cannot", CANNOT["call"])),
+        ("What do you call a baby goat?", None),
+        ("Open YouTube.", Route("cannot", CANNOT["open"])),
+        ("What's the weather today?", Route("cannot", CANNOT["online"])),
+        ("Turn on the lights.", Route("cannot", CANNOT["switch"])),
+        ("Turn the page and read it.", None),
     ],
 )
 def test_rule_route(text, expected):
@@ -82,6 +112,7 @@ def test_rules_never_wrong_on_heldout():
         (t, a, rule_route(t).action)
         for t, a, _ in _rows(HELDOUT)
         if rule_route(t) is not None and rule_route(t).action != a
+        and not (a == "chat" and rule_route(t).action == "cannot")  # the labels are older than "I can't do that"
     ]
     assert wrong == []
 
@@ -105,7 +136,7 @@ def test_router_accuracy(name):
     # llm_route falls back to chat when Ollama is down; that must not pass as a score.
     llm_calls = sum(rule_route(t) is None for t, _, _ in rows)
     assert answered.count(True) == llm_calls, "Ollama did not answer every fallback call"
-    acc = sum(g.action == a for g, (_, a, _) in zip(got, rows)) / len(rows)
+    acc = sum(("chat" if g.action == "cannot" else g.action) == a for g, (_, a, _) in zip(got, rows)) / len(rows)
     print(f"{name}: {acc:.2%} on {len(rows)}")
     assert acc >= 0.90
 
@@ -124,3 +155,13 @@ def test_routing_keeps_the_model_loaded():
 
     asyncio.run(go())
     assert [b["keep_alive"] for b in sent] == [-1, "10m"]
+
+
+def test_the_model_cannot_turn_an_instruction_into_a_note():
+    async def go(text):
+        answer = {"message": {"content": '{"action": "remember", "arg": "x"}'}}
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=answer))) as c:
+            return (await route(text, c, "m")).action
+
+    assert asyncio.run(go("Feed the cat for me.")) == "chat"
+    assert asyncio.run(go("Would you store that my shoe size is nine?")) == "remember"

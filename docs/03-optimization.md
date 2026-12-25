@@ -33,7 +33,7 @@ This is where most of the savings come from. Each row runs only if the row above
 |---|---|---|---|
 | 0. Mic capture | 16 kHz mono Int16 into a ring buffer | almost nothing | always (while listening) |
 | 1. Silero VAD | 512-sample (32 ms) frames, 1 thread | well under 1% CPU | always |
-| 2. Wake word | openWakeWord on 80 ms frames | about 3 to 4% of one core (measured) | always, for now. Running it only while the VAD hears speech is a planned saving. |
+| 2. Wake words | openWakeWord on 80 ms frames for "hey Jarvis". For "hey Lumen", Moonshine on each finished utterance. | about 3 to 4% of one core, plus about 0.3 CPU seconds per second of nearby speech (measured) | always |
 | 3. STT | Moonshine base on the finished utterance | 175 ms burst on 4 cores (measured) | once per command |
 | 4. Fast path | regex table | microseconds | once per command |
 | 5. LLM | Ollama, GPU | about 0.5 to 2 s of GPU | commands that need thinking |

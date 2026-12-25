@@ -47,7 +47,7 @@ function connect() {
 function control(m) {
   if (m.type === "ready") {
     if (m.device_key) localStorage.setItem("device_key", m.device_key);
-    token = ""; retry = 1000; say("Connected. Say hey Jarvis, or press Talk.");
+    token = ""; retry = 1000; say("Connected. Say hey Lumen, or press Talk.");
     $("talk").textContent = "Talk";
     document.body.className = "live"; // a smaller button leaves room for the conversation
     $("where").textContent = m.online ? `Questions are answered online by ${m.online}.` : "Everything is worked out on your own laptop.";
