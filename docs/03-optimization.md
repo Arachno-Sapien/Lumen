@@ -71,7 +71,7 @@ The first version of this doc said bigger images cost more VLM tokens. Measureme
 |---|---|---|
 | Any VLM question (scene, label, sign) | 640 px long side, JPEG quality 80 (about 50 KB) | Same VLM cost as larger frames, a third of the bytes |
 | Small text the VLM misreads | A crop around the text (from the detector box), at 640 px | Cropping gives the text more of the model's fixed pixel budget |
-| Reading a full page | RapidOCR on the CPU at full resolution | Doesn't depend on the VLM's internal resize at all |
+| Reading a full page (planned) | RapidOCR on the CPU at full resolution | Doesn't depend on the VLM's internal resize at all |
 | Guide mode | No VLM. Detector + embeddings only, at 384 px. | Runs repeatedly, has to be cheap |
 
 Never send the same image twice in a row without a reason. Ollama reuses the cached prompt for an identical image (measured: a repeat took about 120 ms instead of about 850 ms), so reuse the last answer instead of asking again.
@@ -119,16 +119,16 @@ TTS streaming: split the LLM's token stream into sentences on `.`, `!` and `?` f
 
 Playback: one speaker stream opens at startup and stays open. Opening a new one for each sentence blocked the event loop for about 100 ms each time and cut sentence endings on the reference laptop.
 
-Barge-in: by default, only Enter or the wake word stops a reply, because on speakers Lumen can't tell its own voice from the user's. The rest of this paragraph is about talk-over interruption, which is for headphones (`voice_interrupt = true`). While speaking, if VAD sees 7 speech frames in a row (224 ms), stop playback, clear the TTS queue and cancel the turn task. Cancelling closes the Ollama stream, which frees the GPU right away. This misses the 300 ms target: speech has to ramp up before the VAD is confident, so typical detection takes about 290 to 320 ms, and stopping took 410 to 483 ms in the rehearsals. Four frames would bring typical detection to 192 ms, but could let Lumen interrupt itself through the laptop speakers. That needs a real-microphone test before it changes.
+Barge-in: by default, only the lamp, Talk, Enter or "hey Jarvis" stops a reply, because on speakers Lumen can't tell its own voice from the user's. The rest of this paragraph is about talk-over interruption, which is for headphones (`voice_interrupt = true`). While speaking, if VAD sees 7 speech frames in a row (224 ms), stop playback, clear the TTS queue and cancel the turn task. Cancelling closes the Ollama stream, which frees the GPU right away. This misses the 300 ms target: speech has to ramp up before the VAD is confident, so typical detection takes about 290 to 320 ms, and stopping took 410 to 483 ms in the rehearsals. Four frames would bring typical detection to 192 ms, but could let Lumen interrupt itself through the laptop speakers. That needs a real-microphone test before it changes.
 
 ## Vision pipeline details
 
 - Frames are fetched on demand only (docs/01). There is no continuous video upload.
 - The laptop webcam opens lazily and closes after 60 s with no requests.
 - Guide mode runs at 1 to 2 fps with motion gating. Shrink each frame to 160x120 grayscale, compare it with the last processed one (mean absolute difference) and skip it if almost nothing changed. This costs well under 1 ms and skips most frames when the phone is held still.
-- Reuse detector output for about 1 s. Back-to-back questions about the same scene don't need a new pass.
+- Not built: reuse detector output for about 1 s. Back-to-back questions about the same scene don't need a new pass.
 - Embed crops, not whole frames, at 224 px for DINOv2.
-- Quantize the detector and DINOv2 to INT8 with OpenVINO's NNCF post-training quantization. Use about 300 of your own frames as calibration data. Check accuracy on the test set before and after.
+- Not built: quantize the detector and DINOv2 to INT8 with OpenVINO's NNCF post-training quantization. Use about 300 of your own frames as calibration data. Check accuracy on the test set before and after.
 - Always set OpenVINO's `CACHE_DIR` (`data/models/ov-cache`). Measured: compiling RF-DETR for the iGPU takes 7.7 s cold and 1.3 s from the cache.
 - Compile the vision models in the background, one at a time, once the voice models are ready, so the first "find my keys" doesn't pay for it.
 - Unload the detector and DINOv2 after 5 minutes without use (1 minute on battery). Reloading from the cache takes 1 to 2 s.
@@ -139,7 +139,7 @@ Barge-in: by default, only Enter or the wake word stops a reply, because on spea
 - Never keep more than one copy of a frame. Decode the JPEG once into a NumPy array and pass views, not copies, to crops.
 - Every queue is bounded (docs/01). A bounded queue that drops old items can't grow without limit.
 - SQLite uses WAL mode. No ORM.
-- Don't add LangChain, LlamaIndex or similar frameworks. They pull in hundreds of MB of dependencies to wrap one HTTP call. The tool loop is about 80 lines of plain Python.
+- Don't add LangChain, LlamaIndex or similar frameworks. They pull in hundreds of MB of dependencies to wrap one HTTP call. Choosing the action is one file of plain Python (`router.py`).
 
 ## Network
 
@@ -165,9 +165,9 @@ The app writes one JSON line per turn to `data/logs/turns.jsonl`:
 {"at": "2026-12-24T20:42:53", "stt_ms": 120.0, "route": "chat", "route_ms": 352.8, "first_sentence_ms": 907.9, "first_audio_ms": 1005.1, "barge_in": false}
 ```
 
-`stt_ms` and `route_ms` are durations. `first_sentence_ms` and `first_audio_ms` count from the moment the user stopped talking, so they include the 300 ms end-of-speech wait. `first_audio_ms` also includes the speaker delay the driver reports (0.18 s on the reference laptop). Logs from before the evening of 24 December leave that delay out. (Logs made before 24 December 2026 left that wait out and read about 320 ms too low.) A turn with no spoken reply logs `null`. A crash inside a turn adds an `error` field with the exception type.
+`stt_ms` and `route_ms` are durations. `first_sentence_ms` and `first_audio_ms` count from the moment the user stopped talking, so they include the 300 ms end-of-speech wait. `first_audio_ms` also includes the speaker delay the driver reports (0.18 s on the reference laptop). Logs from before the evening of 24 December leave that delay out. (Logs made before 24 December 2026 left that wait out and read about 320 ms too low.) A turn with no spoken reply logs `null`. A crash inside a turn adds an `error` field with the exception type. A camera question adds `frame_ms`, the time to open the camera and get one picture. A typed question has `"typed": true` instead of `stt_ms`.
 
-`python -m lumen.bench turns` summarises the log. RAM, VRAM and CPU are sampled by `lumen/bench.py`, not per turn.
+`python -m lumen.bench turns` summarises the log, and the dashboard's Health page shows the medians of the last 20 questions. RAM, VRAM and CPU are sampled by `lumen/bench.py`, not per turn.
 
 Transcripts are not logged unless debug mode is on (see docs/05).
 

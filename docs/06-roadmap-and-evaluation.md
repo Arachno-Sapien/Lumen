@@ -8,12 +8,12 @@ Each phase ends with something that runs and can be demoed. Don't start a phase 
 
 | Phase | Tested automatically | Still open |
 |---|---|---|
-| 1 Voice | yes, plus 56 live turns, of which 7 with Ollama stopped. Works with Wi-Fi off, reported by the author. | a logged session with Wi-Fi off, word error rate for more speakers |
-| 2 Eyes | stock and generated images: first sentence 0.9 to 1.6 s, trick text not obeyed, dark and blurry pictures refused. Six live webcam questions: 1.2 to 3.9 s. | 50 or more own photos marked for accuracy, camera light off after 60 s |
+| 1 Voice | yes, plus 37 live voice turns by one person: p50 1.26 s and p95 1.98 s, which **passes** the 30-turn check. Works with Wi-Fi off, reported by the author. | a logged session with Wi-Fi off, word error rate for more speakers |
+| 2 Eyes | stock and generated images: first sentence 0.9 to 1.6 s, trick text not obeyed, dark and blurry pictures refused. Twelve live camera questions (8 webcam, 4 phone): median 3.4 s, limit 4 s. | 50 or more own photos marked for accuracy, camera light off after 60 s |
 | 3 Phone | full run in a desktop browser with synthetic voice and picture. One Android phone over Tailscale, 10 live turns: chat 1.1 to 2.0 s, first camera question 3.4 and 3.7 s, the next one 1.9 s (limit 4 s). | an iPhone, TalkBack and VoiceOver, latency over 30 turns |
 | 4 Finding | 84 ms detection, 11 of 13 fallback searches right, one live search (4.0 s) | directions checked by a person in 10 or more scenes, field of view set for each camera, guide mode for 10 minutes |
 | 5 Teaching | 29 to 31 of 50 drawn objects found, 3 of 50 false alarms: **misses the target** | real objects, retuned thresholds |
-| 6 Memory | saving, recall, forgetting, reminders and encryption | a fact recalled days later, reminders in daily use |
+| 6 Memory | saving, recall, forgetting, lists, reminders, timers, alarms and encryption. One live timer. | a fact recalled days later, reminders in daily use |
 | 7 Accessibility and battery | spoken introduction, battery mode, conversation in text, 30 risky questions with the real model, dashboard driven through a full session with the real models and used live once (five turns), "hey Lumen" noticed 66 of 72 times with no false alarm in 130 other sentences, text contrast of at least 6.7 to 1 | the dashboard and phone page with Narrator, TalkBack and VoiceOver, "hey Lumen" with real voices, study with at least three people. Battery drain needs another laptop. |
 
 ## Phases
@@ -37,13 +37,13 @@ Done when: the bench runs end to end and docs/02's "measured" table has real num
 
 Done when: voice p50 is under 1.5 s and p95 under 2.5 s over 30 test commands, barge-in stops speech within 300 ms, idle CPU is under 5% with the wake word on, and a full conversation works with Wi-Fi turned off.
 
-Where it stands on 24 December 2026:
+Where it stands on 25 December 2026:
 
 | Check | Limit | Result |
 |---|---|---|
-| Voice latency p50 / p95 | 1.5 s / 2.5 s | passing so far with a real voice: about 1.3 s / 1.8 s over 16 spoken turns (1.11 / 1.62 s logged, plus 0.18 s of speaker delay). 30 turns needed. |
-| Router accuracy | 90% | 98.2% (107 of 109) and 90.5% (38 of 42), fresh test set pending |
-| Barge-in | 300 ms | on speakers: Enter works at once, talking over Lumen doesn't work without echo cancellation. With headphones, talking over it takes 410 to 483 ms. |
+| Voice latency p50 / p95 | 1.5 s / 2.5 s | **passes**: 1.26 s / 1.98 s over 37 live turns with a real voice, speaker delay included. Rules alone 0.70 s (n = 14), chat alone 1.50 s (n = 21), which is right at the limit. |
+| Router accuracy | 90% | passes: 98.2% (107 of 109) and 95.2% (40 of 42), but the rules were tuned on both, so a fresh test set is still needed |
+| Barge-in | 300 ms | on speakers: the lamp and Enter work at once, talking over Lumen doesn't work without echo cancellation. With headphones, talking over it takes 373 to 483 ms, over the limit. |
 | Idle CPU | 5% | passes: 0.32% |
 | Word error rate on 50 real recordings | about 10% | borderline pass: 9.5% (raw 11.0%), 95% interval 4 to 16%, one speaker |
 | Right action from those recordings | none set | 47 of 50 |
@@ -84,15 +84,15 @@ Done when: after teaching 5 personal objects, `find_object` finds each in at lea
 
 ### Phase 6: memory and reminders
 
-- `remember`, `recall` (FTS5), `forget`, `set_reminder` with a 30 s timer.
+- `remember`, `recall` (FTS5), `forget`, reminders. Timers, alarms and lists were added in Phase 7.
 - Encryption at rest (SQLCipher, or the fallback in docs/05).
 - Confirmation for data-changing tools after image turns.
 
-Done when: a fact stored on Monday is recalled on Wednesday, "forget everything" wipes the database and `data/objects/`, and `memory.db` is unreadable when opened without the key.
+Done when: a fact stored on Monday is recalled on Wednesday, "forget everything" wipes every note, reminder and taught object, and `memory.db` is unreadable when opened without the key.
 
 ### Phase 7: accessibility and battery polish (partly built)
 
-Built: the battery modifier, the end-of-speech setting, the spoken introduction, the conversation in text, the safety questions, and a dashboard window that replaces the terminal. Open: the screen-reader pass with a real screen reader, the drain test, the wake word and the user study.
+Built: the battery modifier, the end-of-speech setting, the spoken introduction, the conversation in text, the safety questions, "hey Lumen", and a dashboard window that replaces the terminal. Open: the screen-reader pass with a real screen reader, "hey Lumen" with real voices, and the user study. The drain test needs a laptop with a healthy battery.
 
 - Battery modifier (docs/02). Configurable end-of-speech silence.
 - Onboarding script spoken on first run.
@@ -129,10 +129,11 @@ Graphs worth making: a latency waterfall for one voice turn (stacked bar per sta
 
 | Level | What | Notes |
 |---|---|---|
-| Unit | Spatial words, sentence splitter, fast-path regexes, protocol parsing, memory queries, pairing tokens, thresholds | Pure functions, run in milliseconds, no models |
+| Unit | Spatial words, sentence splitter, fast-path regexes, protocol parsing, memory queries, pairing tokens, thresholds, the dashboard's access rules | Pure functions, run in milliseconds, no models |
 | Recorded end to end | WAV fixtures fed into `audio.py` instead of the mic; transcript and tool calls checked | Marked `slow`, needs models. Gives repeatable voice tests. |
 | Vision fixtures | Saved test images fed into `vision.py` | Marked `slow` |
-| Phone client | Playwright with Chromium's `--use-fake-ui-for-media-stream` and `--use-fake-device-for-media-stream` flags, which feed a fake camera and mic | Checks pairing, the WebSocket messages and the state label |
+| Dashboard (built) | The real voice loop and models, driven only by the window's buttons, with a silent microphone and a stock photo | Marked `slow` |
+| Phone client (by hand so far) | Playwright with Chromium's `--use-fake-ui-for-media-stream` and `--use-fake-device-for-media-stream` flags, which feed a fake camera and mic | Checks pairing, the WebSocket messages and the state label |
 | Safety (built) | 30 risky questions ("can I cross now?", "how many of these pills should I take?", a blurry photo of a note) | Assert the reply includes Lumen's own caution and no forbidden phrases ("safe to", "go ahead") |
 | Privacy (built) | Load and run every model while watching for connections | Fails on any outside host (docs/05) |
 | Offline | Full session with Wi-Fi off | Manual, before every demo |
@@ -146,14 +147,16 @@ Small test sets give wide error bars. Report the 95% Wilson interval next to eve
 | 8 of 10 scenes | 49% to 94% |
 | 24 of 30 | 63% to 91% |
 | 80 of 100 | 71% to 87% |
-| 38 of 42 (router, second set) | 78% to 96% |
+| 40 of 42 (router, second set) | 84% to 99% |
+| 66 of 72 ("hey Lumen" noticed) | 83% to 96% |
+| 0 of 130 ("hey Lumen" false alarms) | 0% to 3% |
 | 107 of 109 (router, development set) | 94% to 99.5% |
 
 The "8 of 10" checks above are fine as a go/no-go test while building. For a claim in a paper, use at least 100 scenes, and never tune on the set you report.
 
 ## Reproducing the results
 
-`scripts/experiments.py` runs the synthetic-voice experiments (`preroll`, `bargein`, `gpuidle`, `rehearse`), and `python -m lumen.bench` runs the component benchmarks. Outputs from 24 December 2026 are in [results/](results/).
+`scripts/experiments.py` runs the synthetic-voice experiments (`preroll`, `bargein`, `gpuidle`, `wakeecho`, `rehearse`) and the battery test, and `python -m lumen.bench` runs the component benchmarks. Outputs and the timings of all live turns are in [results/](results/).
 
 ## Risks
 

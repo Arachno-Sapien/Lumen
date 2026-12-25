@@ -1,10 +1,10 @@
 # 01 Architecture
 
-Phases 1 to 6 of this design are built. The Status column says what has only been tested automatically.
+Phases 1 to 6 of this design are built, and most of Phase 7. The Status column says what has only been tested automatically.
 
 ## The short version
 
-One Python process runs on the laptop. This is the "hub". Clients are the laptop's own mic, speaker and camera, or a phone's browser. They only capture and play media. All the thinking happens in the hub.
+One Python process runs on the laptop. This is the "hub". Clients are the laptop's own mic, speaker and camera, or a phone's browser. They only capture and play media. All the thinking happens in the hub. A window on the laptop, the dashboard, shows and controls it.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,8 @@ flowchart LR
         L["Laptop mode<br/>sounddevice + OpenCV"]
         P["Phone mode<br/>browser page over HTTPS"]
     end
+
+    D["Dashboard window<br/>browser page on this laptop"]
 
     subgraph Hub["Hub: one Python process"]
         WS["Starlette + WebSocket"]
@@ -24,8 +26,10 @@ flowchart LR
 
     OLLAMA["Ollama<br/>Qwen3-VL 2B (NVIDIA GPU)"]
 
-    L <--> WS
+    L <--> EARS
+    L <--> MOUTH
     P <--> WS
+    D <--> WS
     WS --> EARS --> BRAIN
     BRAIN <--> OLLAMA
     BRAIN <--> EYES
@@ -33,15 +37,15 @@ flowchart LR
     BRAIN --> MOUTH --> WS
 ```
 
-Ollama runs as its own background service, which it does by default on Windows. The hub talks to it over `http://127.0.0.1:11434`. Everything else lives inside the hub process.
+Ollama runs as its own background service, which it does by default on Windows. The hub talks to it over `http://127.0.0.1:11434`. The dashboard starts it if it isn't running. Everything else lives inside the hub process.
 
 ## Components
 
 | Module | Job | Runs on | Loaded | Status |
 |---|---|---|---|---|
-| `server.py` | Starlette app, WebSocket endpoint, serves the page, pairing, finds the Tailscale address | CPU | with `--phone` | built, works on a real Android phone |
-| `desk.py` | The dashboard's server, its settings and health checks, starting Ollama, and switching between laptop and phone | CPU | with `--app` | built, used live once |
-| `devices.py` | Laptop mic, speaker and webcam adapters, battery check | CPU | at start in laptop mode | built, webcam used for six live questions |
+| `server.py` | Starlette app, WebSocket endpoint, serves the page, pairing, finds the Tailscale address | CPU | with `--app` or `--phone` | built, works on a real Android phone |
+| `desk.py` | The dashboard's server, its settings and health checks, starting Ollama, and switching between laptop and phone | CPU | with `--app` | built, in live use |
+| `devices.py` | Laptop mic, speaker and webcam adapters, battery check | CPU | at start in laptop mode | built, webcam used for eight live questions |
 | `config.py` | `config.toml` loading, hardware profiles | CPU | at start | built |
 | `audio.py` | Pre-roll buffer, Silero VAD, endpointer, openWakeWord, Moonshine STT (Whisper base for non-English) | CPU | at start (needed for every turn) | built |
 | `router.py` | Keyword rules, then a JSON-schema LLM call for anything the rules miss (docs/08 D2) | CPU, GPU for the fallback | at start | built |
@@ -49,17 +53,17 @@ Ollama runs as its own background service, which it does by default on Windows. 
 | `vision.py` | Frame size, dark and blur checks, prompts | CPU | on use | built |
 | `find.py` | Detector, DINOv2 embeddings, spatial words, fallback search with the VLM | Intel iGPU via OpenVINO | compiled in the background after start, unloaded after 5 min idle | built |
 | `teach.py` | Find, guide and teach conversations | iGPU | on use | built, teaching is a prototype |
-| `safety.py` | Removes claims that something is safe, adds cautions | CPU | on use | built |
-| `when.py` | Spoken times to dates and back | CPU | on use | built |
-| `speech.py` | Piper TTS (Kokoro optional), playback queue, barge-in | CPU | at start | built, Kokoro option in Phase 7 |
-| `memory.py` | Facts, reminders, taught objects, FTS5 search | disk | at start (SQLite is cheap) | built |
+| `safety.py` | Removes claims that something is safe or that a command was carried out, adds cautions | CPU | on use | built |
+| `when.py` | Spoken times and lengths of time to dates and back | CPU | on use | built |
+| `speech.py` | Piper TTS, playback queue, barge-in | CPU | at start | built. A Kokoro voice is optional and not built. |
+| `memory.py` | Facts, lists, reminders, timers, alarms, taught objects, FTS5 search | disk | at start (SQLite is cheap) | built |
 | `bench.py` | Per-stage timing and resource sampling | CPU | only when run | built |
 
 ## Process and thread model
 
 The hub is a single asyncio event loop. That keeps it small and easy to reason about. The loop itself does no heavy work. It moves bytes and makes decisions.
 
-Heavy model calls (STT and TTS now, the detector and embeddings later) run in worker threads through `asyncio.to_thread`. VAD and the wake word are cheap enough (under 3 ms) to run in the loop itself. CTranslate2, ONNX Runtime and OpenVINO all release the GIL while they compute, so threads give real parallelism and you avoid the cost of copying audio and frames between processes. The Ollama call is plain async HTTP streaming, so it doesn't need a thread.
+Heavy model calls (STT, TTS, the detector and embeddings) run in worker threads through `asyncio.to_thread`. VAD and the wake word are cheap enough (under 3 ms) to run in the loop itself. CTranslate2, ONNX Runtime and OpenVINO all release the GIL while they compute, so threads give real parallelism and you avoid the cost of copying audio and frames between processes. The Ollama call is plain async HTTP streaming, so it doesn't need a thread.
 
 There are three reasons not to use multiprocessing or microservices here. Each extra process would load its own copy of the runtime libraries (hundreds of MB each). Every frame would get serialized on the way across. And a single student-built app doesn't need the fault isolation.
 
@@ -67,7 +71,7 @@ Rules that keep this model healthy:
 
 - Every queue between stages has a fixed size. The audio-in queue holds about 2 s of audio and drops the oldest chunk when full. The frame queue holds 1 frame. The TTS queue holds a few sentences and is cleared on barge-in.
 - Each turn gets one `asyncio.Task`. Barge-in cancels it, and cancelling closes the Ollama HTTP stream, which stops generation on the GPU.
-- Only one conversation turn runs at a time. A second client can connect, but its turns wait. This is a personal assistant, not a server for many users.
+- Only one conversation turn runs at a time, and a new question replaces the one being answered. A second phone replaces the first. This is a personal assistant, not a server for many users.
 
 ## A voice turn, step by step
 
@@ -80,7 +84,7 @@ sequenceDiagram
     participant S as speech.py
 
     C->>A: 32 ms PCM chunks (16 kHz mono)
-    A->>A: VAD gate, then wake word (or push-to-talk)
+    A->>A: VAD gate, then wake word (or lamp, Talk, Enter)
     A->>A: VAD detects ~300 ms of silence: utterance ends
     A->>A: Moonshine transcribes (CPU, ~175 ms)
     A->>B: text
@@ -98,17 +102,19 @@ sequenceDiagram
     B->>S: clear queue, stop playback
 ```
 
-Two details matter most for speed. Speech starts after the first sentence instead of the full reply. And the pre-roll buffer keeps the last 480 ms of audio, so the first word isn't cut off. The wake phrase is removed from the transcript before routing.
+Two details matter most for speed. Speech starts after the first sentence instead of the full reply. And the pre-roll buffer keeps the last 480 ms of audio, so the first word isn't cut off.
+
+The two wake phrases work differently. "Hey Jarvis" is noticed by a small detector while it's being said, so it can interrupt a reply, and the phrase is cut from the audio by time. "Hey Lumen" is found in the transcript after the sentence ends, so nothing after it is lost, but it can't interrupt (docs/08 D21).
 
 ## A vision question
 
 Clients never stream video continuously. The hub asks for a frame only when it needs one. That one choice saves most of the bandwidth, CPU and battery a video assistant would otherwise burn.
 
 1. The user asks, "What's in front of me?"
-2. The brain calls the `look` tool.
+2. The router picks `look`.
 3. The hub sends `{"type": "frame_request"}` to the active client.
 4. The client grabs one frame, scales it so the long side is at most 640 px, encodes it as JPEG at quality 80, and sends it (about 50 KB). Ollama resizes images itself, so bigger frames cost bandwidth and gain nothing (docs/08 D8).
-5. The brain passes the frame to Qwen3-VL with the question. The answer streams to TTS as usual.
+5. The hub passes the frame to Qwen3-VL with the question. The answer streams to TTS as usual.
 
 Guide mode is the exception. It's a continuous "tell me when you see my keys" mode, which asks for frames at 1 to 2 fps and skips frames that haven't changed. See [docs/04](04-vision-and-custom-objects.md).
 
@@ -116,11 +122,11 @@ Guide mode is the exception. It's a continuous "tell me when you see my keys" mo
 
 ### Fast paths first
 
-Before calling the LLM, `router.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause and resume listening, time, date, timers, alarms, lists, repeating, loudness, speed, battery, "what can you do?", emergencies, and the things Lumen can't do. (Volume, "repeat that" and battery level are possible additions, not built.) Matching takes well under 1 ms and never touches the GPU. Keep this table short. It exists to skip the LLM for the most common commands, not to replace it.
+Before calling the LLM, `router.py` checks the transcript against a small table of regexes for commands that don't need any intelligence. That covers stop, pause and resume listening, time, date, timers, alarms, lists, repeating, loudness, speed, battery, "what can you do?", emergencies, and the things Lumen can't do. Matching takes well under 1 ms and never touches the GPU. The table has grown for a reason: a small model asked to do something it can't will say that it did (docs/09, Finding 10). Add a rule when a request needs an action or an honest no. Leave conversation to the model.
 
 ### Router, not native tool calling
 
-Measured on this laptop, Qwen3-VL 2B picked the right tool through Ollama's native tool calling in only 2 of 6 cases. It usually answered in text instead of calling a tool (docs/08 D2). So `router.py` decides instead. Keyword rules handle the common phrasings ("where did I leave my", "read", "remember that", "in front of me"). Anything they miss goes to one short JSON-schema call on the same model (`format` with an enum of actions, 182 ms measured alone, about 450 ms inside the running app). Whatever is still unclear becomes normal chat. The router has to reach 90% accuracy before Phase 1 is done. It scores 98.2% on its 109-utterance development set and 90.5% on a second set of 42 (docs/09 section 7 explains why the second figure needs a fresh test set).
+Measured on this laptop, Qwen3-VL 2B picked the right tool through Ollama's native tool calling in only 2 of 6 cases. It usually answered in text instead of calling a tool (docs/08 D2). So `router.py` decides instead. Keyword rules handle the common phrasings ("where did I leave my", "read", "remember that", "in front of me"). Anything they miss goes to one short JSON-schema call on the same model (`format` with an enum of actions, 182 ms measured alone, about 450 ms inside the running app). Whatever is still unclear becomes normal chat. The target is 90% accuracy. It scores 98.2% on its 109-utterance development set and 95.2% on a second set of 42, which the rules have since been tuned on, so a fresh test set is still needed (docs/09, section 7).
 
 The model never calls these itself. The router picks one from the user's own words, so text in a picture can't trigger an action.
 
@@ -131,10 +137,12 @@ The model never calls these itself. The router picks one from the user's own wor
 | `find_object(name)` | Detector + taught-object matcher, returns spatial words | 84 ms for everyday objects, about 1 s for taught ones, 0.5 to 3.6 s for anything else |
 | `teach_object(name)` | Starts teach mode (5 s capture) | about 10 s including the instruction |
 | `remember(text)` / `recall(query)` | Writes or searches memory | milliseconds |
-| `set_reminder(when, text)` / `list_reminders()` | Reminder rows in SQLite, checked by a 30 s timer | milliseconds |
+| `remind(when, text)` / `list_reminders()` | Reminder rows in SQLite, spoken when due, to within a second while Lumen is running | milliseconds |
 | `forget(query)` | Deletes matching memory (asks for confirmation) | milliseconds |
 | `timer`, `alarm`, `time_left`, `cancel` | Kept as reminders with a fixed wording, such as "5 minute timer" | milliseconds |
-| `cannot` | A fixed, honest answer for what Lumen can't do | none |
+| `read_list` | Reads notes such as "on my shopping list: milk" together | milliseconds |
+| `repeat`, `louder`, `quieter`, `faster`, `slower`, `battery` | The last reply again, the voice's loudness and speed, the laptop's battery | milliseconds |
+| `cannot` | A fixed, honest answer for what Lumen can't do, and for emergencies | none |
 
 `find_object` answers without the VLM whenever it can. The VLM is only used for open-vocabulary objects that are neither in the detector's classes nor taught (see docs/04).
 
@@ -151,7 +159,7 @@ With `openai` selected, local Ollama stays loaded as the fallback. A failed or s
 
 ### Prompt and history
 
-The system prompt is fixed text of about 170 tokens. It never changes between turns, which lets Ollama reuse the cached prefix (see docs/03). History keeps the last 6 turns in full and drops older ones. (Folding them into a summary is an option if users miss the lost context.) Images are never kept in history; only the text answer about them is.
+The system prompt is fixed text of about 220 tokens. It never changes between turns, which lets Ollama reuse the cached prefix (see docs/03). History keeps the last 6 turns in full and drops older ones. (Folding them into a summary is an option if users miss the lost context.) Images are never kept in history; only the text answer about them is.
 
 Spoken replies are capped with `num_predict` (about 200 tokens), and the system prompt asks for short answers. People don't want a 400-word spoken essay anyway.
 
@@ -159,7 +167,7 @@ Spoken replies are capped with `num_predict` (about 200 tokens), and the system 
 
 ### Laptop mode
 
-`devices.py` uses `sounddevice` for mic input and speaker output, at 16 kHz mono in, and mono out at the voice's own rate (22,050 Hz for the Piper lessac voice, 24,000 Hz for Kokoro). From Phase 2 it uses OpenCV for the webcam. The webcam opens on the first frame request and closes after 60 s with no requests. Opening a webcam on Windows takes 0.5 to 1 s, which is acceptable once per vision session. It also means the camera LED is off when nobody is using it.
+`devices.py` uses `sounddevice` for mic input and speaker output, at 16 kHz mono in, and mono out at the voice's own rate (22,050 Hz for the Piper lessac voice, 24,000 Hz for Kokoro). It uses OpenCV for the webcam. The webcam opens on the first frame request and closes after 60 s with no requests. Opening a webcam on Windows takes 0.5 to 1 s, which is acceptable once per vision session. It also means the camera LED is off when nobody is using it.
 
 Laptop speakers feed straight back into the laptop mic. Options, from cheapest up:
 
@@ -184,7 +192,7 @@ The hub serves a static page from `web/` (plain HTML and JS, no framework). The 
 
 | Need | Solution |
 |---|---|
-| HTTPS on the LAN | Tailscale: `tailscale serve` gives the hub a real certificate on its `*.ts.net` name. It also works away from home through a WireGuard tunnel. Alternative: `mkcert` with its root CA installed on the phone. |
+| HTTPS on the LAN | Tailscale: `tailscale serve` gives the hub a real certificate on its `*.ts.net` name. It also works away from home through a WireGuard tunnel. |
 | Pairing | The laptop shows a QR code with a one-time token that expires in 2 minutes. Details in docs/05. |
 | Mic capture | `getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}})`, then an AudioWorklet that resamples to 16 kHz mono Int16 and sends 32 ms chunks. The phone's own echo canceller handles speaker feedback. |
 | Playback | Web Audio buffers played back to back, at the rate the hub sends with each `speaking` state, starting about 100 ms ahead |
@@ -249,11 +257,11 @@ GenAI/
     vision.py       frame size, quality checks, prompts
     find.py         detector, embeddings, spatial words
     teach.py        find, guide and teach
-    safety.py       cautions and refusals
-    when.py         spoken times
+    safety.py       cautions, and no false "done"
+    when.py         spoken times and lengths of time
     speech.py       TTS, playback queue
     voices.py       hear the voices and pick one (setup, or `python -m lumen.voices`)
-    memory.py       SQLite tables and queries
+    memory.py       SQLite tables, notes, lists, reminders, timers and alarms
     bench.py        stage timings + resource sampling
   web/              the phone page: index.html, style.css, app.js, mic-worklet.js
   dashboard/        the laptop window: index.html, style.css, app.js, lumen.ico
@@ -261,13 +269,15 @@ GenAI/
     setup_models.py     one-command setup: models, Ollama, phone, voice, desktop icon
     export_vision.py    export RF-DETR and DINOv2 to ONNX
     record_testset.py   record your own voice commands for the WER test
-    experiments.py      the synthetic-voice experiments behind docs/02 and docs/09
-    train_detector.py   Stage B fine-tuning (optional)
+    experiments.py      the synthetic-voice experiments behind docs/02 and docs/09, and the battery test
+    teach_simulation.py drawn objects for testing teach mode
+    collect_licenses.py license files for a bundle
+    train_detector.py   Stage B fine-tuning (optional, planned)
   tests/
-  data/             gitignored: memory.db, objects/, logs/
+  data/             gitignored: memory.db, models/, logs/, testsets/, window/
 ```
 
-That's about ten source files. Resist splitting further until a file passes roughly 400 lines.
+That's 18 source files and about 4,700 lines. `__main__.py`, with the voice loop and the dashboard's buttons, has grown to about 800 lines and is the first candidate for splitting.
 
 ## Configuration
 
@@ -276,10 +286,10 @@ That's about ten source files. Resist splitting further until a file passes roug
 ```toml
 profile = "laptop-4gb"        # "laptop-4gb" | "cpu" (docs/02)
 language = "en"               # "en" uses Moonshine; other codes use Whisper base
-wake_word = true              # false = push-to-talk only
+wake_word = true              # wake to "hey Jarvis"
 end_silence_ms = 300          # silence before an utterance ends
 voice = ""                     # "" = the profile's voice; or a Piper voice, "name" or "name:speaker"
-hey_lumen = true              # also wake to "hey Lumen", found by transcribing nearby speech in memory
+hey_lumen = true              # wake to "hey Lumen", found by transcribing nearby speech in memory. Follows wake_word if left out
 volume = 100                  # percent
 speed = 100                   # percent of the voice's normal speed
 voice_interrupt = false       # true = talking over Lumen stops it (headphones only)
@@ -294,7 +304,7 @@ api_base = ""                 # e.g. "https://openrouter.ai/api/v1"; https requi
 api_model = ""                # the provider's model id
 api_key_env = "LUMEN_API_KEY" # name of the environment variable holding the key; the key itself never goes here
 cloud_images = false          # send camera frames to the API provider
-cloud_memory = false          # send stored facts to the API provider (Phase 6)
+cloud_memory = false          # send stored facts to the API provider
 ```
 
 These are the defaults. An unknown key stops the app at startup, so a typo or a pasted API key is caught. Everything else (thread counts, timeouts, model tags) comes from the profile table in docs/02, which is in code.

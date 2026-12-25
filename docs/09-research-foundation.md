@@ -29,9 +29,9 @@ The question behind the project: how much of a private, camera-aware voice assis
 
 | | Question | Hypothesis | What would prove it wrong | State |
 |---|---|---|---|---|
-| RQ1 | Can a full voice assistant with a vision-language model run in 4 GB of VRAM at conversational speed? | Yes, with p50 under 1.5 s from end of speech to first audio | p50 over 1.5 s or p95 over 2.5 s with real speech | Supported with synthetic speech, real speech pending |
+| RQ1 | Can a full voice assistant with a vision-language model run in 4 GB of VRAM at conversational speed? | Yes, with p50 under 1.5 s from end of speech to first audio | p50 over 1.5 s or p95 over 2.5 s with real speech | Supported for one speaker: p50 1.26 s and p95 1.98 s over 37 live voice turns |
 | RQ2 | Does giving the GPU to one model, and placing the rest on the CPU and integrated GPU, beat sharing it? | Yes, because a model that spills out of VRAM slows down sharply | A shared setup that is as fast within 4 GB | Partly supported (section 7), direct comparison planned |
-| RQ3 | On a 2B model, do keyword rules plus schema-constrained output route requests better than native tool calling? | Yes | Native tools matching it on a fresh test set | Supported on small sets |
+| RQ3 | On a 2B model, do keyword rules plus schema-constrained output route requests better than native tool calling? | Yes | Native tools matching it on a fresh test set | Supported on small sets that the rules were tuned on |
 | RQ4 | How accurate and how honest is a 2B vision model for this use, and does uncertainty wording help? | Usable for scenes and short text, with errors users must be warned about | High error rates even on easy images, or no effect from the wording | Built, accuracy not measured |
 | RQ5 | Can a user teach the system a personal object in 5 seconds with no training? | At least 80% found, under 10% false alarms | Missing either number on 100 or more scenes | Not supported in simulation (Finding 7), real objects pending |
 | RQ6 | What does staying local cost in answer quality? | A measurable gap that is smallest on short everyday questions | No gap, or a gap so large that local isn't useful | Planned. The API option (docs/08 D17) makes the comparison possible with the same app. |
@@ -42,13 +42,13 @@ The question behind the project: how much of a private, camera-aware voice assis
 | Phase | Part | Built | Tested |
 |---|---|---|---|
 | 0 | Benchmark harness and model selection | yes | yes, on the reference laptop |
-| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 56 live turns. Works with Wi-Fi off, reported by the author but not logged. |
+| 1 | Voice loop: wake word, speech detection, transcription, routing, chat, speech, interruption | yes | automated tests, 33-turn rehearsals with a synthetic voice, 50 real recordings scored, 62 live turns. Works with Wi-Fi off, reported by the author but not logged. |
 | 1 | Optional API model provider | yes | automated tests only, not run against a real provider |
-| 2 | Scene questions and reading | yes | stock and generated images, six live webcam questions. Accuracy not measured. |
+| 2 | Scene questions and reading | yes | stock and generated images, 12 live camera questions. Accuracy not measured. |
 | 3 | Phone client | yes | full run in a desktop browser with synthetic voice and picture, ten live turns on one Android phone |
 | 4 | Object detection, spatial directions, guide mode | yes | unit tests, one stock photo, drawn scenes |
 | 5 | Teach mode, stage A | prototype | simulation only, misses its target (Finding 7) |
-| 6 | Memory and reminders | yes | automated tests, including the full voice loop |
+| 6 | Memory, lists, reminders, timers and alarms | yes | automated tests, including the full voice loop, and a few live notes and one live timer |
 | 7 | Accessibility: dashboard window, spoken introduction, conversation in text, safety questions | yes | automated tests, a full session driven through the dashboard, five live turns with it, 30 risky questions with the real model. Not tried with a real screen reader. |
 | 7 | Battery mode and drain measurement | yes | unit test only. Drain not measured: the reference laptop's battery is too worn. |
 | 7 | "Hey Lumen" | yes | 72 synthetic tries, 80 similar-sounding sentences, 50 real recordings without it |
@@ -178,7 +178,7 @@ Guide mode needs the motion filter. Detection plus embeddings take about 367 ms 
 
 ### 6.8 Teaching personal objects (Phase 5, prototype)
 
-No standard detector knows "my keys". Fine-tuning for each new object would need many images and hours of training. The planned method needs neither. It stores feature vectors of the object from about 20 frames and later looks for the closest match, the idea behind prototype-based few-shot learning [[23]](10-references.md#ref-23). The features come from DINOv2, which was designed to work across tasks without fine-tuning [[22]](10-references.md#ref-22).
+No standard detector knows "my keys". Fine-tuning for each new object would need many images and hours of training. This method needs neither. It stores feature vectors of the object from about 20 frames and later looks for the closest match, the idea behind prototype-based few-shot learning [[23]](10-references.md#ref-23). The features come from DINOv2, which was designed to work across tasks without fine-tuning [[22]](10-references.md#ref-22).
 
 An object is reported when its best similarity `s` passes a threshold and clearly beats the best background similarity `b`:
 
@@ -199,7 +199,7 @@ Who it helps: this could be the most useful feature for blind users, because the
 
 A scoping review found that older adults use voice assistants most for reminders, information and the weather [[46]](10-references.md#ref-46). The same review found no study that had tested whether these assistants improve health management, so the paper can say reminders are wanted but not that they improve health.
 
-The plan is SQLite with built-in keyword search, ranked with BM25 [[58]](10-references.md#ref-58). For a few hundred short personal facts, keyword search should be enough, and it avoids loading another model. The likely weakness is different wording ("locker code" against "combination"). The test is simple: collect real recall questions, count misses, and add an embedding model only if misses are common. Reminders are checked every 30 s, so they fire at most 30 s late.
+Lumen uses SQLite with built-in keyword search, ranked with BM25 [[58]](10-references.md#ref-58). For a few hundred short personal facts, keyword search should be enough, and it avoids loading another model. The likely weakness is different wording ("locker code" against "combination"). The test is simple: collect real recall questions, count misses, and add an embedding model only if misses are common. Reminders, timers and alarms are spoken within about a second of their time, but only while Lumen is running.
 
 ### 6.10 Privacy as a design property (all phases)
 
@@ -248,7 +248,7 @@ These p50 values depend on the mix of commands. In most rule-handled turns Lumen
 
 Resources: 0.32% CPU while idle, 1.7 GB of RAM including Ollama, 2.6 GB of VRAM.
 
-Routing: 107 of 109 on the development set (98.2%, 95% interval 94 to 99.5%) and 38 of 42 on a second set (90.5%, interval 78 to 96%). The second set was written as unseen data, but the rules and prompt were revised after its errors were known. It can't be reported as a held-out result. A fresh set written by someone else is needed.
+Routing: 107 of 109 on the development set (98.2%, 95% interval 94 to 99.5%) and 40 of 42 on a second set (95.2%, interval 84 to 99%; it was 38 of 42 on 24 December). The second set was written as unseen data, but the rules and prompt were revised after its errors were known. It can't be reported as a held-out result. A fresh set written by someone else is needed.
 
 ### Real voice: 50 recorded commands
 
@@ -278,6 +278,20 @@ One speaker, laptop microphone and speakers, 17 turns on 24 December 2026 ([log]
 The app didn't count the time sound takes to leave the speaker until after this session, so the logged values are too low by the delay the audio driver reports. The rehearsals used a fake speaker and leave it out too. The user also reported skipped words in Lumen's speech. The likely cause, reopening the speaker for every sentence, was then removed, and in a second short session (6 more turns, the last rows of the log, with the speaker delay already included) the user reported that sentence endings sounded right.
 
 Sixteen turns are too few for a claim. Collect at least 100 for the paper.
+
+### All live turns so far
+
+62 turns by one person, 24 and 25 December 2026, on the laptop and on a phone ([log](results/2026-12-25-all-live-turns.jsonl)). Left out are 7 turns while Ollama was stopped, 2 with no sound to time, and 3 camera and search requests from before those features existed. The speaker delay is included.
+
+| | n | Median | p95 | Longest | Limit |
+|---|---|---|---|---|---|
+| Voice, all | 37 | 1,262 ms | 1,975 ms | 2,308 ms | 1,500 and 2,500 ms |
+| answered by a rule | 14 | 699 ms | 836 ms | 836 ms | |
+| chat | 21 | 1,495 ms | 1,975 ms | 2,308 ms | |
+| Camera questions | 12 | 3,416 ms | 6,209 ms | 6,209 ms | 4,000 ms (median) |
+| Finding an object | 1 | 4,003 ms | | | |
+
+So the speed target is met for this person, in ordinary use, over several versions of the program. Chat alone sits right at the limit. This says nothing about whether the answers were right.
 
 ### Finding 1: silence before speech can blank out a recogniser
 
@@ -473,16 +487,17 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 ## 10. Limitations
 
 - One laptop, one operating system. Results may not carry over to other hardware.
-- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 56 live turns and one room.
+- Latency and interruption results use one synthetic American English voice. Real-voice results cover one speaker, 50 scripted sentences, 62 live turns and one room.
 - The 50 prompts overlap with the sentences used to develop the router, so 47 of 50 says more about speech recognition than about routing new requests.
-- On laptop speakers, interrupting takes the Enter key or a wake word that often goes unheard over Lumen's own voice.
+- On laptop speakers, interrupting takes the lamp, the Enter key, or "hey Jarvis", which often goes unheard over Lumen's own voice. "Hey Lumen" can't interrupt.
 - Rehearsal latencies leave out the speaker's own delay, about 0.18 s or more on this laptop.
 - Samples are small: 27 commands and 3 interruptions per run.
 - The router's test sentences came from the project itself, and the second set influenced the rules.
 - A 2B model makes mistakes that larger ones don't. Local processing is a trade, not a free gain.
 - English only in practice. Other languages use a slower fallback that hasn't been tested in the app.
 - The accessibility benefits described here are theoretical until people who need them have used it.
-- Camera features have had ten live questions and one live search in total, and their accuracy hasn't been measured.
+- Camera features have had 12 live questions and one live search in total, and their accuracy hasn't been measured.
+- "Hey Lumen" was measured with synthetic voices only.
 - The connection test can't see connections made by compiled code inside a library. Only a run with the network off, or a firewall log, can.
 - "Offline" describes running the app. Installing it downloads models, and Ollama's own updater contacts the internet when a connection exists.
 
@@ -490,18 +505,20 @@ Ethics. A study with blind, low-vision or older people needs approval from your 
 
 | Safe to claim now | Not yet |
 |---|---|
-| A voice assistant with a vision-capable 2B model runs in 2.6 GB of VRAM on a 4 GB laptop | Accuracy for other speakers and accents, or live speed over a large sample |
+| A voice assistant with a vision-capable 2B model runs in 2.6 GB of VRAM on a 4 GB laptop | Accuracy for other speakers and accents |
 | With synthetic speech, half of replies start within about 0.6 s and 95% within about 1.6 s | It helps blind users |
+| For one speaker in live use, half of 37 voice replies started within 1.3 s and 95% within 2.0 s | The same for other people, rooms and laptops |
+| A 2B model claims to have done things it can't do, and fixed answers prevent the cases found | How often that happens, or that every case is covered |
 | For one speaker, 94% of 50 recorded commands led to the right action despite a 9.5% word error rate | That the content of those commands was always right (it wasn't) |
 | Rules plus constrained output beat native tool calling on small tests with this model | Its routing accuracy on unseen requests |
 | Long quiet lead-ins cause empty transcripts in Moonshine base on this setup | Why that happens |
 | GPU idling roughly doubles the latency of short model calls after a 3 s gap on this laptop | The same on other GPUs |
 | "Hey Lumen" can be found by a general speech recogniser at 1.8% of the processor, with synthetic voices | How often real voices are missed, or wake it by mistake over a whole day |
 | Loading and running every model opens no outside connection that Python can see, since the fix in Finding 9 | That nothing at all is sent (needs a firewall log), or a logged session with Wi-Fi off (it works, but wasn't logged) |
-| Camera answers start in about 2.3 s and use under 3 GB of VRAM, with stock images | How accurate they are on real scenes |
+| Camera answers start in about 2 s with stock images and 3.4 s live (n = 12), and use under 3 GB of VRAM | How accurate they are on real scenes |
 | Teaching from 5 s of video, without training, is feasible to build on this hardware | That it recognises objects well enough (in simulation it doesn't yet) |
 
-If the paper is due before the later parts are checked with real users, frame it as a system with a measured voice core and working but barely tested vision, memory and phone features. That's a legitimate paper as long as the two are kept apart.
+If the paper is due before the later parts are checked with real users, frame it as a system with a measured voice core, and vision, memory and phone features that work but whose accuracy hasn't been measured. That's a legitimate paper as long as the two are kept apart.
 
 ## 12. Suggested paper outline
 
@@ -518,4 +535,4 @@ If the paper is due before the later parts are checked with real users, frame it
 | 8. Limitations and ethics | Sections 9 and 10 |
 | 9. Conclusion | What was shown, and what the next test is |
 
-Figures worth making: the architecture diagram from docs/01, a stacked bar of latency by stage for rule and chat turns, empty transcripts against quiet lead-in (Finding 1), response time against idle gap (Finding 2), and a camera diagram showing why field of view changes the clock direction.
+Figures worth making: the architecture diagram from docs/01, a stacked bar of latency by stage for rule and chat turns, empty transcripts against quiet lead-in (Finding 1), response time against idle gap (Finding 2), a table of requests the model falsely claimed to have done (Finding 10), and a camera diagram showing why field of view changes the clock direction.

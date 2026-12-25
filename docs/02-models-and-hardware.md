@@ -59,16 +59,16 @@ This Moonshine model is English-only. For Urdu, Hindi, Arabic and other language
 
 Kokoro sounds more natural, but its model costs about 500 ms even for a single word (measured; the phonemizer costs nearly nothing), and 778 ms for a short sentence. Piper produces a first sentence in 97 ms. With Piper, a whole voice turn is about 0.9 s. With Kokoro it's about 1.5 s, right at the limit.
 
-Users pick a voice at the end of setup, or later with `uv run python -m lumen.voices`, which plays each one before saving the choice. Behind it, the `voice` setting in `config.toml` names a Piper voice. For a voice with several speakers, add the speaker after a colon, for example `en_GB-vctk-medium:p254`. Kokoro's British voices took 1.1 to 1.3 s for a short sentence on 24 December, too slow for live replies.
+Users pick a voice at the end of setup, later on the dashboard's Settings page, or with `uv run python -m lumen.voices`. All three let them hear it first. Settings also changes loudness and speed. Behind it, the `voice` setting in `config.toml` names a Piper voice. For a voice with several speakers, add the speaker after a colon, for example `en_GB-vctk-medium:p254`. Kokoro's British voices took 1.1 to 1.3 s for a short sentence on 24 December, too slow for live replies.
 
-So Piper is the default and Kokoro is a planned "natural voice" setting. When Kokoro is on, the hub plays a pre-made opener ("Sure.", "Let me look.") while it renders the real first sentence.
+So Piper is the default and Kokoro is a planned "natural voice" setting. It isn't built. The idea is that the hub plays a pre-made opener ("Sure.", "Let me look.") while it renders the real first sentence.
 
 | Alternative | Trade-off |
 |---|---|
 | Kokoro fp32 | Measured slower than int8 (1,062 ms). Rejected. |
 | Meta MMS-TTS | Covers Urdu and many other languages. CC BY-NC 4.0 and variable quality. Not measured. |
 
-Licensing: Piper's code is GPL-3.0-or-later, so if the app is distributed with it, the app must be GPL-compatible. Lumen is licensed under GPL-3.0-or-later. The lessac voice is for research and other non-commercial use only. Swap it for a voice whose MODEL_CARD lists CC BY or public-domain training data before any public release.
+Licensing: Piper's code is GPL-3.0-or-later, so if the app is distributed with it, the app must be GPL-compatible. Lumen is licensed under GPL-3.0-or-later. The lessac voice is for research and other non-commercial use only. The shipped `config.toml` therefore names `en_GB-northern_english_male-medium` (CC BY-SA 4.0). lessac is only the fallback when no voice is set.
 
 ### Detector: RF-DETR Nano on the Intel iGPU
 
@@ -80,7 +80,7 @@ Neither detector knows "keys", "wallet", "glasses" or "medicine". The COCO datas
 
 ### Embeddings: DINOv2 small on the Intel iGPU
 
-DINOv2 features are very good at telling one specific object from a similar one, which is exactly what "my mug" versus "a mug" needs. On the iGPU, 16 crops take 291 ms, so a taught-object search (detector plus embeddings) is about 370 ms. Searches are capped at 16 crops to stay inside the 400 ms target. DINOv3 ships under Meta's custom DINOv3 license. DINOv2 is plain Apache 2.0.
+DINOv2 features are very good at telling one specific object from a similar one, which is exactly what "my mug" versus "a mug" needs. On the iGPU, 16 crops take 291 ms. The plan was to stop at 16, for a search of about 370 ms, but that found too few objects. Searches now use up to 32 crops and take about 1 s, over the 400 ms target. DINOv3 ships under Meta's custom DINOv3 license. DINOv2 is plain Apache 2.0.
 
 ## Hardware profiles
 
@@ -118,10 +118,11 @@ Component rows are from `data/logs/bench.jsonl`, 3 December 2026, on AC power, w
 | LLM first token, text, cached prefix | under 300 ms | 21 ms | 22 ms | first ever load: 33.7 s, normal reload 3.3 s |
 | LLM first sentence complete | under 600 ms | 287 ms | 290 ms | 126 tokens/s |
 | TTS first sentence audio, Piper | under 250 ms | 97 ms | 107 ms | Kokoro: 778 ms |
-| End-to-end voice (stop talking to first audio) | under 1.5 s | 600 and 605 ms | 1,616 and 1,593 ms | 24 December 2026, two runs of 27 synthetic commands through the real loop, including the 300 ms silence. Chat replies alone: about 1.0 to 1.7 s. Real mic still to do |
+| End-to-end voice (stop talking to first audio) | under 1.5 s | 600 and 605 ms | 1,616 and 1,593 ms | 24 December 2026, two runs of 27 synthetic commands through the real loop, including the 300 ms silence. Chat replies alone: about 1.0 to 1.7 s. |
+| End-to-end voice, live | under 1.5 s, p95 under 2.5 s | 1,262 ms | 1,975 ms | 37 spoken turns by one person, 24 and 25 December 2026, laptop and phone, speaker delay included. Camera and search turns are counted separately. |
 | Barge-in, start of speech to silence | under 300 ms | 414 and 454 ms | | talking over Lumen, headphone mode only. Synthetic, three runs of 3 (410 to 483 ms). Over target. On speakers the default is Enter or the wake word (docs/09, Finding 5) |
 | VLM fresh image, first token | | about 850 ms | 912 ms | image prefill about 780 ms |
-| `look` and `read_text` end to end | under 4 s | 1.9 to 2.3 s | 2.7 s (longest of 26) | three rehearsals, synthetic voice, stock photo, without the time to open a camera. Live: 1.2 to 3.9 s with the webcam (n = 6), 1.9 to 3.7 s with a phone (n = 3), and 6.2 s once before the 25 December changes. |
+| `look` and `read_text` end to end | under 4 s | 1.9 to 2.3 s | 2.7 s (longest of 26) | three rehearsals, synthetic voice, stock photo, without the time to open a camera. Live, with a real camera: median 3.4 s over 12 questions, from 1.2 to 3.9 s, and 6.2 s once before the 25 December changes. |
 | Detector, RF-DETR Nano, iGPU | | 76 ms | 78 ms | |
 | Embeddings, 16 crops, iGPU | | 291 ms | 405 ms | |
 | Search for a taught object | under 400 ms | about 970 ms | | over target: up to 32 crops instead of 16, because 16 found too little |

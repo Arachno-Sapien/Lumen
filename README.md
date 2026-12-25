@@ -4,7 +4,7 @@ A private voice and vision assistant that runs entirely on your own laptop. You 
 
 Lumen is a working name. Rename it whenever you like.
 
-Status on 25 December 2026: Phases 0 to 6 are built, and most of Phase 7 (accessibility and battery), including a window that needs no terminal. Talking, camera questions, the window and the phone page have been used for real on one laptop and one Android phone, by one person. Finding, teaching and memory pass their automated tests but haven't had daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
+Status on 25 December 2026: Phases 0 to 6 are built, and most of Phase 7 (accessibility and battery), including a window that needs no terminal. Talking, timers, camera questions, the window and the phone page have been used for real on one laptop and one Android phone, by one person. Finding, teaching and memory pass their automated tests but haven't had daily use. Teaching personal objects is a prototype that misses its accuracy target. [docs/09](docs/09-research-foundation.md#4-status-of-every-part) lists the status of every part, and [docs/08](docs/08-development-plan.md) has the plan and the reasoning.
 
 Still to come: better recognition of taught objects, checks with screen readers, and a study with people it's meant for. Battery use wasn't measured, because the reference laptop's battery is too worn to give a fair number.
 
@@ -54,7 +54,7 @@ Bigger machines can switch to bigger models through a config profile. Machines w
 
 | Doc | Covers |
 |---|---|
-| [01 Architecture](docs/01-architecture.md) | Components, data flow, process model, phone client, tool API, folder layout |
+| [01 Architecture](docs/01-architecture.md) | Components, data flow, process model, dashboard, phone page, actions, folder layout |
 | [02 Models and hardware](docs/02-models-and-hardware.md) | Every model choice with size, license, device and alternatives. Hardware profiles. |
 | [03 Optimization](docs/03-optimization.md) | Resource budgets and the rules that keep the app light. Read this before writing code. |
 | [04 Vision and custom objects](docs/04-vision-and-custom-objects.md) | Detection, the VLM, spatial descriptions, teach mode, fine-tuning |
@@ -64,13 +64,13 @@ Bigger machines can switch to bigger models through a config profile. Machines w
 | [08 Development plan](docs/08-development-plan.md) | Measured results, every decision with its evidence, phase plan, budgets |
 | [09 Research foundation](docs/09-research-foundation.md) | For the paper: motivation, research questions, theory behind every phase, results so far, evaluation protocol, limitations |
 | [10 References](docs/10-references.md) | Every cited paper, standard and project with links. BibTeX in [references.bib](docs/references.bib) |
-| [Results](docs/results/) | Raw per-turn logs of the synthetic-voice rehearsals |
+| [Results](docs/results/) | Raw per-turn timings of the rehearsals and the live sessions |
 | [Phase 1 implementation plan](docs/superpowers/plans/2026-12-03-phase1-voice-loop.md) and [fixes](docs/superpowers/plans/2026-12-03-phase1-fixes.md) | Task-by-task, test-first plans for the voice loop |
 | [AGENTS.md](AGENTS.md) | Rules every coding agent must follow in this repo |
 
 ## Stack
 
-Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord, Piper TTS, RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO, SQLite encrypted with SQLCipher, and Starlette with WebSockets for the phone page.
+Python 3.12 (managed with uv), Ollama 0.40+ running Qwen3-VL 2B, Moonshine STT (Whisper base for other languages), Silero VAD, openWakeWord, Piper TTS, RF-DETR Nano and DINOv2 small on the Intel iGPU through OpenVINO, SQLite encrypted with SQLCipher, and Starlette with WebSockets for the window and the phone page.
 
 ## One-time laptop setup
 
@@ -107,7 +107,7 @@ Press the lamp or say "hey Lumen", then speak. You can say it all in one breath:
 | Page | What you can do there |
 |---|---|
 | Conversation | Read what was said, type instead of speaking, and see the last picture with the thing Lumen found outlined |
-| Memory | Add and delete notes, reminders and the things you've taught it |
+| Memory | Add and delete notes, reminders and the things you've taught it, and watch timers count down |
 | Phone | Connect your phone and pair it with a code, step by step |
 | Settings | Voice, loudness and speed, wake words, how long Lumen waits, how it gives directions |
 | Health | Whether the language model is running, how fast answers are, memory and battery |

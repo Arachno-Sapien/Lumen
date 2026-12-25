@@ -12,6 +12,7 @@ Reference laptop, AC power, Ollama 0.40.21, `qwen3-vl:2b-instruct-q4_K_M`. Speec
 - `2026-12-25-rehearsal-run7.jsonl`: the same rehearsal with timers, "hey Lumen" and the new answers. Medians: rules 636 ms, chat 1,395 ms, look and read 2,008 ms.
 - `2026-12-25-dashboard-session.jsonl`: five live turns on the laptop, started from the desktop icon.
 - `2026-12-25-phone-session.jsonl`: eight live turns on an Android phone over Tailscale.
+- `2026-12-25-all-live-turns.jsonl`: every live turn up to 25 December 2026, 14:33, timings only. It contains the separate live sessions listed here. The first 17 rows leave out about 183 ms of speaker delay, and the 7 rows from 12:39 to 12:40 on 25 December are from when Ollama was stopped. `look` and `find_object` rows from 24 December only said that the feature wasn't available yet.
 - `2026-12-24-live-session.jsonl`: 23 live turns with a real voice after the echo fix. In the first 17, `first_audio_ms` leaves out about 183 ms of speaker delay. The last 6 were recorded after the speaker fix and include it.
 - `2026-12-24-echo-loop.jsonl`: the live session where Lumen answered its own voice (docs/09, Finding 5). Don't use its timings as normal latency.
 

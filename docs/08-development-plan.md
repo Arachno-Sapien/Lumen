@@ -58,9 +58,9 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 ### D2. Requests are routed by rules first, then a JSON-schema LLM call, not by native tool calling
 
 - Evidence: native tool calling picked the right tool in only 2 of 6 cases on 2B (3 of 6 on 4B). The model mostly answered in text instead of calling the tool. A constrained JSON classification (Ollama's `format` with an enum of actions) got 8 of 12 right in 182 ms. Its mistakes were systematic: "where did I leave my keys" became `look`, and "what colour is this shirt" became `read_text`.
-- Decision: `router.py` runs 11 keyword rules first ("where did I leave", "find my", "read", "remember", "in front of me" and so on). Only unmatched text goes to the JSON-schema call. Anything still unclear becomes normal chat.
+- Decision: `router.py` runs keyword rules first (11 at the start, about 40 now) ("where did I leave", "find my", "read", "remember", "in front of me" and so on). Only unmatched text goes to the JSON-schema call. Anything still unclear becomes normal chat.
 - Gate: Phase 1 builds a labelled set of 100 or more utterances (half of them written by someone other than the person writing the rules) and requires 90% routing accuracy on it. If the rules plus the fallback miss that, add few-shot examples to the fallback prompt before trying anything bigger.
-- Result (24 December 2026): 98.2% on the 109-utterance development set and 90.5% on a second set of 42. The rules were adjusted after seeing misses on the second set, so it no longer counts as unseen. A fresh set written by someone else is still needed. Inside the app the JSON fallback takes about 450 ms, not the 182 ms measured alone, which makes it the largest single step in a chat turn. Most of the gap comes from the GPU lowering its clock between turns ([docs/09](09-research-foundation.md#finding-2-benchmarks-miss-the-idle-gpu)). Waking it when speech starts is worth trying before Phase 2.
+- Result (25 December 2026): 98.2% on the 109-utterance development set and 95.2% on a second set of 42 (90.5% on 24 December). The rules were adjusted after seeing misses on the second set, so it no longer counts as unseen. A fresh set written by someone else is still needed. Inside the app the JSON fallback takes about 450 ms, not the 182 ms measured alone, which makes it the largest single step in a chat turn. Most of the gap comes from the GPU lowering its clock between turns ([docs/09](09-research-foundation.md#finding-2-benchmarks-miss-the-idle-gpu)). Waking it when speech starts is worth trying before Phase 2.
 - Revisit when: a future small model reaches 90% with native tools on the same set. Then delete the rules.
 
 ### D3. Speech to text is Moonshine base for English, with Whisper base as the multilingual fallback
@@ -91,11 +91,11 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 
 - Evidence: 76 ms on the iGPU against 200 ms on two CPU cores. That's 2.6 times faster, and it keeps CPU cores free for speech.
 - RF-DETR Nano is Apache 2.0, while YOLO26 is AGPL-3.0. With measured speed already well inside the budget, there's no reason to take on the AGPL.
-- INT8 quantization with NNCF is planned for Phase 4 and must be measured for accuracy before it's kept.
+- INT8 quantization with NNCF was planned for Phase 4 and hasn't been done. It must be measured for accuracy before it's kept.
 
-### D7. DINOv2-small also runs on the iGPU, with at most 16 crops per search
+### D7. DINOv2-small also runs on the iGPU, with at most 32 crops per search
 
-- Evidence: 16 crops took 291 ms on the iGPU and 1,054 ms on the CPU. A taught-object search is then about 76 ms (detector) plus 291 ms (embeddings), about 370 ms, which fits the 400 ms target. The grid in docs/04 (13 crops plus detector boxes) is capped at 16 candidates in total to stay inside it.
+- Evidence: 16 crops took 291 ms on the iGPU and 1,054 ms on the CPU. A taught-object search is then about 76 ms (detector) plus 291 ms (embeddings), about 370 ms, which fits the 400 ms target. The grid in docs/04 (13 crops plus detector boxes) was to be capped at 16 candidates to stay inside it. In simulation that found too few objects, so the code uses the detector's own outlines, up to 32, and a search takes about 1 s (docs/04).
 - The detector and DINOv2 share the iGPU but never run at the same moment (detector first, then embeddings), so they don't compete.
 
 ### D8. Clients send 640 px frames
@@ -138,14 +138,14 @@ Each decision says what was chosen, the evidence, what was rejected and when to 
 | RF-DETR Nano, DINOv2 | Apache 2.0 | none |
 | Piper (`piper-tts`), plus phonemizer and espeak-ng | GPL-3.0-or-later | If the app is distributed with them, the whole must be GPL-3.0 compatible. Lumen itself is GPL-3.0-or-later. |
 | Piper `lessac` voice | Blizzard 2013 data, research use only | Fine for coursework. Swap it for a voice whose MODEL_CARD lists CC BY or public-domain data before any public release. |
-| openWakeWord bundled models | CC BY-NC-SA 4.0 | Train our own wake word (Phase 7). |
+| openWakeWord bundled models | CC BY-NC-SA 4.0 | "Hey Lumen" works without them (D21). Leave them out of a commercial release. |
 | Kokoro (optional) | Apache 2.0 | none |
 
 Decision: the repository is licensed under GPL-3.0-or-later, done on 24 December 2026 when it was published on GitHub. That covers the code. The `lessac` voice and the bundled wake words still can't be used commercially under any license Lumen picks, so they need replacing before a commercial or bundled release. The full list, including planned components, is in [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 
 ### D15. Battery mode is a hypothesis until measured
 
-docs/02 assumed the wake word was the main idle cost and turned it off on battery. The measurement says the wake word adds only about 0.3% CPU. That doesn't settle battery life, though. A detector running 31 times a second also stops the CPU from reaching its deepest sleep states, and that matters more for battery life than average CPU %. Phase 7 measures real drain per hour with the wake word on and off, and keeps the battery rule only if the difference is worth it.
+docs/02 assumed the wake word was the main idle cost and turned it off on battery. The measurement says the wake word adds only about 0.3% CPU. That doesn't settle battery life, though. A detector running 31 times a second also stops the CPU from reaching its deepest sleep states, and that matters more for battery life than average CPU %. The plan was to measure real drain per hour with the wake word on and off, and keep the battery rule only if the difference is worth it. The tool exists, but the reference laptop's battery is too worn for a fair number, so the rule stays undecided and the wake words stay on.
 
 ### D16. Working method
 
@@ -160,15 +160,15 @@ docs/02 assumed the wake word was the main idle cost and turned it off on batter
 - Why at all: a 4 GB GPU tops out at a 2B VLM. Users on weaker machines, or who want a stronger model for hard reading or reasoning, get a choice. It also lets the project compare local and cloud quality in the report.
 - Privacy rules. These are the price of the option and aren't negotiable:
   1. Off by default. With the default `config.toml` nothing leaves the machine, and the offline acceptance test still has to pass.
-  2. Choosing a cloud provider takes a config change plus a one-time spoken and on-screen confirmation that names the provider.
+  2. Choosing a cloud provider takes a config change. The window and the console name the provider. A one-time spoken confirmation is still planned.
   3. Images and stored memory are never sent to a cloud provider unless `cloud_images = true` or `cloud_memory = true`. With `cloud_images` off, the setup is hybrid: chat goes to the cloud and every camera question still uses local Qwen3-VL.
   4. API keys come only from an environment variable named in the config, or from Windows Credential Manager through `keyring`. Never from `config.toml`, never into logs.
   5. Non-local base URLs must be `https://`.
   6. The page always shows when an online model answers.
   7. If a cloud call fails or times out (3 s to the first token), that turn falls back to local Ollama, and Lumen says so once.
-- Budgets: the same latency limits apply. `bench llm-api` (Phase 1, task 5b) measures the configured provider the same way as `bench llm`. A cloud first token includes the network round trip, so if a provider pushes voice p50 over 1.5 s, the UI labels it "slow" rather than hiding it.
-- Cost: each turn logs the `usage` token counts the API returns, so users can see what they spend. No prices are hardcoded, because they change.
-- Structured output: the router fallback sends `response_format` with a JSON schema. Providers that reject it get `json_object` plus validation, and if that also fails, the turn becomes chat.
+- Budgets: the same latency limits apply. `bench llm-api` (Phase 1, task 5b) measures the configured provider the same way as `bench llm`. A cloud first token includes the network round trip, so the Health page shows the measured time against the goal.
+- Cost: the app reads the `usage` token counts the API returns. Showing them to the user isn't built. No prices are hardcoded, because they change.
+- Structured output: the router's fallback always runs on the local model, so no provider needs to support schemas.
 - Not in this change: API speech-to-text and text-to-speech. Several providers offer OpenAI-style `/v1/audio/transcriptions` and `/v1/audio/speech`, so the same pattern would work. That's optional Phase 9 work, under the same privacy rules.
 - Revisit when: a provider needs something outside Chat Completions that measurably helps (for example vendor-specific prompt caching). Add it then, not before.
 
@@ -271,7 +271,7 @@ Delivered: `pyproject.toml` (Python 3.12, uv), `scripts/setup_models.py` (downlo
 
 Left over, folded into Phase 1 task 0: pin the Moonshine and Piper model files in `setup_models.py` (Moonshine currently downloads through its package from Hugging Face), add the Ollama version check, and run `git init`.
 
-### Phase 1: voice loop on the laptop (6 to 8 days, built, acceptance pending)
+### Phase 1: voice loop on the laptop (6 to 8 days, built, speed passed with a real voice)
 
 Detailed tasks are in the [Phase 1 implementation plan](superpowers/plans/2026-12-03-phase1-voice-loop.md). In summary: config and profiles, VAD endpointing with a pre-roll buffer, Moonshine STT, the router (D2) with its labelled test set, Ollama streaming with sentence splitting, the optional OpenAI-compatible API provider with local fallback (D17), Piper TTS with a playback queue, barge-in, laptop audio devices, push-to-talk on Enter, the wake word, turn logging and startup warm-up.
 
@@ -318,7 +318,7 @@ Exit: as in docs/06.
 
 ### Phase 7: accessibility, battery and polish (4 days, partly built)
 
-Work: train the "hey Lumen" wake word, configurable end-of-speech silence, the spoken onboarding script, a screen-reader pass on the phone page, the safety phrase tests, and the battery drain measurement that decides D15. Optionally offer the Kokoro voice with openers.
+Work: a "hey Lumen" wake word, configurable end-of-speech silence, the spoken onboarding script, a screen-reader pass on the phone page, the safety phrase tests, and the battery drain measurement that decides D15. Optionally offer the Kokoro voice with openers.
 
 State on 25 December 2026:
 
@@ -361,7 +361,7 @@ Total: about 34 to 41 working days for Phases 1 to 7 (Phase 1 includes the API b
 - Background apps were running (about 15% CPU), the same as during real use. Numbers may be a little better on a clean system.
 - The router and tool tests used 6 and 12 prompts. They show the direction (native tools unreliable on 2B), not a precise accuracy.
 - Moonshine's load time (9 to 12 s) included Hugging Face cache lookups. Loading from a local folder should be faster; Phase 1 measures it.
-- All runs were on AC power with Windows' Balanced plan. Battery numbers come in Phase 7.
+- All runs were on AC power with Windows' Balanced plan. There are no battery numbers (D15).
 
 ## 7. Sources
 

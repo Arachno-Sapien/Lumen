@@ -51,7 +51,7 @@ These come from plugins already in your Claude Code setup. Other agents (Codex, 
 | Planning each phase | `superpowers:brainstorming`, `superpowers:writing-plans`, `superpowers:executing-plans` | Turn a phase from docs/06 into a step-by-step plan before coding |
 | Keeping code small | `ponytail` | Matches AGENTS.md rule 11: no speculative abstractions |
 | Writing code with tests | `superpowers:test-driven-development`, `ecc:python-testing`, `ecc:python-patterns` | Unit tests for spatial words, splitter, protocol, memory |
-| The FastAPI hub | `ecc:fastapi-patterns`, agent `ecc:fastapi-reviewer` | WebSocket endpoint, lifespan model loading, async correctness |
+| The Starlette hub (Starlette is the library under FastAPI) | `ecc:fastapi-patterns`, agent `ecc:fastapi-reviewer` | WebSocket endpoint, lifespan model loading, async correctness |
 | Export and training scripts | `ecc:pytorch-patterns`, `ecc:mle-workflow`, agents `ecc:pytorch-build-resolver` and `ecc:mle-reviewer` | ONNX export, NNCF quantization, stage B training |
 | Performance work | `ecc:benchmark-methodology`, `ecc:benchmark-optimization-loop`, `ecc:latency-critical-systems`, agent `ecc:performance-optimizer` | The measure, change, re-measure loop in docs/03 |
 | Evaluation for the report | `ecc:eval-harness`, `ecc:ai-regression-testing` | Repeatable vision and safety test sets, regression checks between model swaps |
@@ -65,7 +65,7 @@ These come from plugins already in your Claude Code setup. Other agents (Codex, 
 
 | Server | Use | Status here |
 |---|---|---|
-| Context7 | Up-to-date docs for FastAPI, faster-whisper, OpenVINO, ONNX Runtime | Installed, needs sign-in through `/mcp` |
+| Context7 | Up-to-date docs for Starlette, faster-whisper, OpenVINO, ONNX Runtime | Installed, needs sign-in through `/mcp` |
 | Playwright | Driving the phone page in a real browser during development | Installed as a plugin |
 | Hugging Face MCP | Searching model cards and licenses | Not installed. Optional. |
 
